@@ -4,7 +4,8 @@ Controller: nimmt HTTP-Anfragen an und gibt die Antwort zurück.
 Kennt keine Models. Daten kommen ausschließlich über den Service.
 Standort und Kategorie werden im Serializer über den Gegenstandstyp aufgelöst.
 """
-from rest_framework import status, viewsets
+from rest_framework import mixins, status, viewsets
+from rest_framewort.exception import NotAuthenticated, PermissionDenied 
 from rest_framework.response import Response
 
 from inventory.controller.serializers import (
@@ -16,8 +17,12 @@ from inventory.controller.serializers import (
     GegenstandstypBearbeitenSerializer,
     GegenstandstypSerializer,
     VerfügbareGegenstandsexemplarSerializer,
+    KategorieAusgabeSerializer,
+    KategorieSchreibSerializer,
+    StandortAusgabeSerializer,
+    StandortSchreibSerializer,
 )
-from inventory.service import exemplare, typen
+from inventory.service import exemplare, typen, kategorien, standorte
 
 
 class VerfügbareGegenstandsexemplarViewSet(viewsets.ReadOnlyModelViewSet):
@@ -160,3 +165,112 @@ class GegenstandstypViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"detail": "Diesen Gegenstandstyp gibt es nicht."},
                             status=status.HTTP_404_NOT_FOUND)
         return Response(status=status.HTTP_204_NO_CONTENT)
+    
+class KategorieViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    def get_queryset(self):
+        organisation_id = self.get_organisation_id()
+        return kategorien.alle_lesen(organisation_id)
+
+    def get_organisation_id(self):
+        # Durch den Projekt-Resolver für authentifizierte Nutzer ersetzen.
+        raise NotAuthenticated(
+            "Für die Kategorienverwaltung muss eine Anmeldung eingerichtet sein."
+        )
+
+    def get_serializer_class(self):
+        if self.action in ("create", "partial_update"):
+            return KategorieSchreibSerializer
+        return KategorieAusgabeSerializer
+
+    def create(self, request, *args, **kwargs):
+        eingabe = self.get_serializer(data=request.data)
+        eingabe.is_valid(raise_exception=True)
+
+        objekt = kategorien.anlegen(
+            eingabe.validated_data,
+            organisation_id=self.get_organisation_id(),
+        )
+        return Response(
+            KategorieAusgabeSerializer(objekt).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    def partial_update(self, request, *args, **kwargs):
+        objekt = self.get_object()
+        eingabe = self.get_serializer(
+            data=request.data,
+            partial=True,
+        )
+        eingabe.is_valid(raise_exception=True)
+
+        aktualisiert = kategorien.bearbeiten(
+            objekt.pk,
+            eingabe.validated_data,
+            organisation_id=self.get_organisation_id(),
+        )
+        if aktualisiert is None:
+            return Response(
+                {"detail": "Kategorie nicht gefunden."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response(KategorieAusgabeSerializer(aktualisiert).data)
+
+
+class StandortViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    def get_queryset(self):
+        organisation_id = self.get_organisation_id()
+        return standorte.alle_lesen(organisation_id)
+
+    def get_organisation_id(self):
+        # Durch den Projekt-Resolver für authentifizierte Nutzer ersetzen.
+        raise NotAuthenticated(
+            "Für die Standortverwaltung muss eine Anmeldung eingerichtet sein."
+        )
+
+    def get_serializer_class(self):
+        if self.action in ("create", "partial_update"):
+            return StandortSchreibSerializer
+        return StandortAusgabeSerializer
+
+    def create(self, request, *args, **kwargs):
+        eingabe = self.get_serializer(data=request.data)
+        eingabe.is_valid(raise_exception=True)
+
+        objekt = standorte.anlegen(
+            eingabe.validated_data,
+            organisation_id=self.get_organisation_id(),
+        )
+        return Response(
+            StandortAusgabeSerializer(objekt).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    def partial_update(self, request, *args, **kwargs):
+        objekt = self.get_object()
+        eingabe = self.get_serializer(
+            data=request.data,
+            partial=True,
+        )
+        eingabe.is_valid(raise_exception=True)
+
+        aktualisiert = standorte.bearbeiten(
+            objekt.pk,
+            eingabe.validated_data,
+            organisation_id=self.get_organisation_id(),
+        )
+        if aktualisiert is None:
+            return Response(
+                {"detail": "Standort nicht gefunden."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response(StandortAusgabeSerializer(aktualisiert).data)

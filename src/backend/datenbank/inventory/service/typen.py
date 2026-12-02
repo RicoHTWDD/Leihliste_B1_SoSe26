@@ -66,6 +66,7 @@ def _standort_laden(standort_id, organisation_id):
     standort = location_repository.hole_fuer_organisation(
         standort_id,
         organisation_id,
+        include_archivierte=False,
     )
     if standort is None:
         raise RegelVerstoss(

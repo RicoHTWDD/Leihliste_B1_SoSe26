@@ -27,7 +27,7 @@ from inventory.domaene import regeln
 from inventory.domaene.regeln import RegelVerstoss
 from inventory.infrastruktur.models import (
     Gegenstandsexemplar, Gegenstandstyp, Kategorie, Standort)
-from inventory.service import typen
+from inventory.service import typen, exemplare
 from inventory.infrastruktur import (location_repository, category_repository,)
 from lending.models import Ausleihanfrage
 from organisations.models import Organisation
@@ -410,6 +410,61 @@ class ServiceTest(MitTestdaten):
                 typen.loeschen(self.typ.id)
         self.assertTrue(Gegenstandstyp.objects.filter(id=self.typ.id).exists())
         
+    def test_archivierte_kategorie_wird_beim_anlegen_eines_typs_abgelehnt(self):
+        self.kategorie.is_archiviert = True
+        self.kategorie.save(update_fields=["is_archiviert"])
+
+        with self.assertRaises(RegelVerstoss) as fall:
+            typen.anlegen(
+                self.typ_daten(),
+                organisation_id=self.org.id,
+            )
+
+        self.assertIn("kategorie", fall.exception.feldfehler)
+        self.assertFalse(
+            Gegenstandstyp.objects.filter(name="Beamer").exists()
+        )
+
+    def test_archivierter_standort_wird_beim_anlegen_eines_typs_abgelehnt(self):
+        self.standort.is_archiviert = True
+        self.standort.save(update_fields=["is_archiviert"])
+
+        with self.assertRaises(RegelVerstoss) as fall:
+            typen.anlegen(
+                self.typ_daten(),
+                organisation_id=self.org.id,
+            )
+
+        exemplar_fehler = fall.exception.feldfehler["exemplare"][0]
+        self.assertIn("standort", exemplar_fehler)
+        self.assertFalse(
+            Gegenstandstyp.objects.filter(name="Beamer").exists()
+        )
+
+    def test_bestehender_typ_mit_archivierter_kategorie_bleibt_bearbeitbar(self):
+        self.kategorie.is_archiviert = True
+        self.kategorie.save(update_fields=["is_archiviert"])
+
+        aktualisierter_typ = typen.bearbeiten(
+            self.typ.id,
+            {"name": "Laptop aktualisiert"},
+        )
+
+        self.assertEqual(aktualisierter_typ.kategorie_id, self.kategorie.id)
+        self.assertEqual(aktualisierter_typ.name, "Laptop aktualisiert")
+
+    def test_archivierter_standort_wird_beim_neuen_exemplar_abgelehnt(self):
+        self.standort.is_archiviert = True
+        self.standort.save(update_fields=["is_archiviert"])
+
+        with self.assertRaises(RegelVerstoss) as fall:
+            exemplare.standort_laden(
+                self.standort.id,
+                self.org.id,
+            )
+
+        self.assertIn("standort", fall.exception.feldfehler)
+        
 class CategoryRepositoryTest(MitTestdaten):
 
     def test_liste_nur_fuer_angegebene_organisation(self):
@@ -477,6 +532,41 @@ class CategoryRepositoryTest(MitTestdaten):
                     include_archivierte=False,
                 )
             )
+            
+    def test_archivierte_kategorie_bleibt_in_verwaltungsliste_sichtbar(self):
+        self.kategorie.is_archiviert = True
+        self.kategorie.save(update_fields=["is_archiviert"])
+
+        ids = list(
+            category_repository
+            .alle_fuer_organisation(self.org.id)
+            .values_list("id", flat=True)
+        )
+
+        self.assertIn(self.kategorie.id, ids)
+
+    def test_archivierte_kategorie_kann_fuer_neue_zuordnung_ausgeschlossen_werden(self):
+        self.kategorie.is_archiviert = True
+        self.kategorie.save(update_fields=["is_archiviert"])
+
+        self.assertIsNone(
+            category_repository.hole_fuer_organisation(
+                self.kategorie.id,
+                self.org.id,
+                include_archivierte=False,
+            )
+        )
+
+    def test_archivierte_kategorie_bleibt_fuer_bearbeitung_auffindbar(self):
+        self.kategorie.is_archiviert = True
+        self.kategorie.save(update_fields=["is_archiviert"])
+
+        geladene_kategorie = category_repository.hole_fuer_organisation(
+            self.kategorie.id,
+            self.org.id,
+        )
+
+        self.assertIsNotNone(geladene_kategorie)
 
 
 class LocationRepositoryTest(MitTestdaten):
@@ -546,6 +636,41 @@ class LocationRepositoryTest(MitTestdaten):
                     include_archivierte=False,
                 )
             )
+            
+    def test_archivierter_standort_bleibt_in_verwaltungsliste_sichtbar(self):
+        self.standort.is_archiviert = True
+        self.standort.save(update_fields=["is_archiviert"])
+
+        ids = list(
+            location_repository
+            .alle_fuer_organisation(self.org.id)
+            .values_list("id", flat=True)
+        )
+
+        self.assertIn(self.standort.id, ids)
+
+    def test_archivierter_standort_kann_fuer_neue_zuordnung_ausgeschlossen_werden(self):
+        self.standort.is_archiviert = True
+        self.standort.save(update_fields=["is_archiviert"])
+
+        self.assertIsNone(
+            location_repository.hole_fuer_organisation(
+                self.standort.id,
+                self.org.id,
+                include_archivierte=False,
+            )
+        )
+
+    def test_archivierter_standort_bleibt_fuer_bearbeitung_auffindbar(self):
+        self.standort.is_archiviert = True
+        self.standort.save(update_fields=["is_archiviert"])
+
+        geladener_standort = location_repository.hole_fuer_organisation(
+            self.standort.id,
+            self.org.id,
+        )
+
+        self.assertIsNotNone(geladener_standort)
 
 
 # =============================================================================

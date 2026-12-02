@@ -105,3 +105,16 @@ def bearbeiten(kategorie_id, aenderungen, *, organisation_id):
 
     _bearbeiten_pruefen(kategorie, aenderungen)
     return category_repository.aktualisieren(kategorie, aenderungen)
+
+@transaction.atomic
+def loeschen(kategorie_id, *, organisation_id):
+    kategorie = einzel_lesen(kategorie_id, organisation_id)
+    if kategorie is None:
+        return None
+
+    if category_repository.ist_verwendet(kategorie.id):
+        category_repository.archivieren(kategorie)
+        return "archiviert"
+
+    category_repository.loeschen(kategorie)
+    return "geloescht"

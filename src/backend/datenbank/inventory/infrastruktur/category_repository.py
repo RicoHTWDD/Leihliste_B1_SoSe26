@@ -67,3 +67,18 @@ def name_existiert_fuer_organisation(
         kategorien = kategorien.exclude(pk=ausschliessen_id)
         
     return kategorien.exists()
+
+def ist_verwendet(kategorie_id):
+    return Kategorie.objects.filter(
+        pk=kategorie_id,
+        gegenstandstypen__isnull=False,
+    ).exists()
+
+
+def archivieren(kategorie):
+    kategorie.is_archiviert = True
+    kategorie.save(update_fields=["is_archiviert"])
+
+
+def loeschen(kategorie):
+    kategorie.delete()

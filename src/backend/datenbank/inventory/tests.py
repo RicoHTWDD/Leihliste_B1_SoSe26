@@ -27,7 +27,7 @@ from inventory.domaene import regeln
 from inventory.domaene.regeln import RegelVerstoss
 from inventory.infrastruktur.models import (
     Gegenstandsexemplar, Gegenstandstyp, Kategorie, Standort)
-from inventory.service import typen, exemplare
+from inventory.service import typen, exemplare, kategorien, standorte
 from inventory.infrastruktur import (location_repository, category_repository,)
 from lending.models import Ausleihanfrage
 from organisations.models import Organisation
@@ -115,6 +115,47 @@ class RegelnTest(SimpleTestCase):
             regeln.pruefe_typ_loeschung(3)
         self.assertEqual(fall.exception.code, regeln.ANFRAGEN_VORHANDEN)
 
+class ReferenzdatenRegelnTest(SimpleTestCase):
+
+    def test_anlegen_meldet_leere_pflichtfelder(self):
+        with self.assertRaises(RegelVerstoss) as fall:
+            regeln.pruefe_referenzdaten_anlegen({
+                "name": " ",
+                "beschreibung": "",
+            })
+
+        self.assertEqual(
+            set(fall.exception.feldfehler),
+            {"name", "beschreibung"},
+        )
+
+    def test_name_mit_100_zeichen_ist_erlaubt(self):
+        regeln.pruefe_referenzdaten_anlegen({
+            "name": "x" * 100,
+            "beschreibung": "Beschreibung",
+        })
+
+    def test_name_mit_101_zeichen_wird_abgelehnt(self):
+        with self.assertRaises(RegelVerstoss) as fall:
+            regeln.pruefe_referenzdaten_anlegen({
+                "name": "x" * 101,
+                "beschreibung": "Beschreibung",
+            })
+
+        self.assertIn("name", fall.exception.feldfehler)
+
+    def test_bearbeiten_erlaubt_partielle_gueltige_aenderung(self):
+        regeln.pruefe_referenzdaten_bearbeiten({
+            "beschreibung": "Neue Beschreibung",
+        })
+
+    def test_bearbeiten_lehnt_leeres_geaendertes_feld_ab(self):
+        with self.assertRaises(RegelVerstoss) as fall:
+            regeln.pruefe_referenzdaten_bearbeiten({
+                "beschreibung": " ",
+            })
+
+        self.assertIn("beschreibung", fall.exception.feldfehler)
 
 # =============================================================================
 # Gemeinsame Testdaten für alle Tests mit Datenbank
@@ -464,7 +505,118 @@ class ServiceTest(MitTestdaten):
             )
 
         self.assertIn("standort", fall.exception.feldfehler)
-        
+
+class ReferenzdatenServiceTest(MitTestdaten):
+
+    def test_kategorie_duplikat_in_der_organisation_wird_abgelehnt(self):
+        with self.assertRaises(RegelVerstoss) as fall:
+            kategorien.anlegen(
+                {
+                    "name": self.kategorie.name,
+                    "beschreibung": "Noch eine Beschreibung",
+                },
+                organisation_id=self.org.id,
+            )
+
+        self.assertIn("name", fall.exception.feldfehler)
+        self.assertEqual(
+            Kategorie.objects.filter(
+                organisation=self.org,
+                name=self.kategorie.name,
+            ).count(),
+            1,
+        )
+
+    def test_standort_duplikat_in_der_organisation_wird_abgelehnt(self):
+        with self.assertRaises(RegelVerstoss) as fall:
+            standorte.anlegen(
+                {
+                    "name": self.standort.name,
+                    "beschreibung": "Noch eine Beschreibung",
+                },
+                organisation_id=self.org.id,
+            )
+
+        self.assertIn("name", fall.exception.feldfehler)
+        self.assertEqual(
+            Standort.objects.filter(
+                organisation=self.org,
+                name=self.standort.name,
+            ).count(),
+            1,
+        )
+
+    def test_verwendete_kategorie_wird_archiviert(self):
+        ergebnis = kategorien.loeschen(
+            self.kategorie.id,
+            organisation_id=self.org.id,
+        )
+
+        self.assertEqual(ergebnis, "archiviert")
+        self.kategorie.refresh_from_db()
+        self.typ.refresh_from_db()
+
+        self.assertTrue(self.kategorie.is_archiviert)
+        self.assertEqual(self.typ.kategorie_id, self.kategorie.id)
+
+    def test_unbenutzte_kategorie_wird_endgueltig_geloescht(self):
+        kategorie = Kategorie.objects.create(
+            organisation=self.org,
+            name="Unbenutzte Kategorie",
+            beschreibung="Wird nicht verwendet",
+        )
+
+        ergebnis = kategorien.loeschen(
+            kategorie.id,
+            organisation_id=self.org.id,
+        )
+
+        self.assertEqual(ergebnis, "geloescht")
+        self.assertFalse(Kategorie.objects.filter(pk=kategorie.id).exists())
+
+    def test_verwendeter_standort_wird_archiviert(self):
+        ergebnis = standorte.loeschen(
+            self.standort.id,
+            organisation_id=self.org.id,
+        )
+
+        self.assertEqual(ergebnis, "archiviert")
+        self.standort.refresh_from_db()
+        self.e1.refresh_from_db()
+
+        self.assertTrue(self.standort.is_archiviert)
+        self.assertEqual(self.e1.standort_id, self.standort.id)
+
+    def test_unbenutzter_standort_wird_endgueltig_geloescht(self):
+        standort = Standort.objects.create(
+            organisation=self.org,
+            name="Unbenutzter Standort",
+            beschreibung="Wird nicht verwendet",
+        )
+
+        ergebnis = standorte.loeschen(
+            standort.id,
+            organisation_id=self.org.id,
+        )
+
+        self.assertEqual(ergebnis, "geloescht")
+        self.assertFalse(Standort.objects.filter(pk=standort.id).exists())
+
+    def test_kategorie_aus_fremder_organisation_wird_nicht_geloescht(self):
+        kategorie = Kategorie.objects.create(
+            organisation=self.org2,
+            name="Fremde Kategorie",
+            beschreibung="Gehört einer anderen Organisation",
+        )
+
+        ergebnis = kategorien.loeschen(
+            kategorie.id,
+            organisation_id=self.org.id,
+        )
+
+        self.assertIsNone(ergebnis)
+        self.assertTrue(Kategorie.objects.filter(pk=kategorie.id).exists())
+
 class CategoryRepositoryTest(MitTestdaten):
 
     def test_liste_nur_fuer_angegebene_organisation(self):
@@ -694,3 +846,69 @@ class AdminTest(MitTestdaten):
         self.client.post(f"/admin/inventory/gegenstandsexemplar/{self.e2.id}/delete/", {"post": "yes"})
         self.assertFalse(Gegenstandsexemplar.objects.filter(id=self.e1.id).exists())   # gelöscht
         self.assertTrue(Gegenstandsexemplar.objects.filter(id=self.e2.id).exists())    # bleibt
+        
+    def _admin_aktion_ausfuehren(self, url, objekt_id):
+        return self.client.post(
+            url,
+            {
+                "action": "loeschen_oder_archivieren",
+                "_selected_action": [str(objekt_id)],
+                "index": "0",
+            },
+        )
+
+    def test_kategorie_admin_aktion_archiviert_verwendete_kategorie(self):
+        response = self._admin_aktion_ausfuehren(
+            "/admin/inventory/kategorie/",
+            self.kategorie.id,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.kategorie.refresh_from_db()
+        self.typ.refresh_from_db()
+
+        self.assertTrue(self.kategorie.is_archiviert)
+        self.assertEqual(self.typ.kategorie_id, self.kategorie.id)
+
+    def test_kategorie_admin_aktion_loescht_unbenutzte_kategorie(self):
+        kategorie = Kategorie.objects.create(
+            organisation=self.org,
+            name="Unbenutzt",
+            beschreibung="Wird nicht verwendet",
+        )
+
+        response = self._admin_aktion_ausfuehren(
+            "/admin/inventory/kategorie/",
+            kategorie.id,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Kategorie.objects.filter(pk=kategorie.id).exists())
+
+    def test_standort_admin_aktion_archiviert_verwendeten_standort(self):
+        response = self._admin_aktion_ausfuehren(
+            "/admin/inventory/standort/",
+            self.standort.id,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.standort.refresh_from_db()
+        self.e1.refresh_from_db()
+
+        self.assertTrue(self.standort.is_archiviert)
+        self.assertEqual(self.e1.standort_id, self.standort.id)
+
+    def test_standort_admin_aktion_loescht_unbenutzten_standort(self):
+        standort = Standort.objects.create(
+            organisation=self.org,
+            name="Unbenutzt",
+            beschreibung="Wird nicht verwendet",
+        )
+
+        response = self._admin_aktion_ausfuehren(
+            "/admin/inventory/standort/",
+            standort.id,
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Standort.objects.filter(pk=standort.id).exists())

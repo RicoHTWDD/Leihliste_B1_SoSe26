@@ -147,6 +147,32 @@ class StandortAdminForm(forms.ModelForm):
 class KategorieAdmin(admin.ModelAdmin):
     form = KategorieAdminForm
     list_display = ["name", "organisation"]
+    actions = ["loeschen_oder_archivieren"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Löschen oder archivieren (bei Verwendung)")
+    def loeschen_oder_archivieren(self, request, queryset):
+        archiviert = 0
+        geloescht = 0
+
+        for kategorie in list(queryset):
+            ergebnis = kategorien.loeschen(
+                kategorie.pk,
+                organisation_id=kategorie.organisation_id,
+            )
+            if ergebnis == "archiviert":
+                archiviert += 1
+            elif ergebnis == "geloescht":
+                geloescht += 1
+
+        self.message_user(
+            request,
+            f"{archiviert} Kategorie(n) archiviert, "
+            f"{geloescht} endgültig gelöscht.",
+            level=messages.SUCCESS,
+        )
 
     def get_readonly_fields(self, request, obj=None):
         return ["organisation"] if obj is not None else []
@@ -182,6 +208,32 @@ class KategorieAdmin(admin.ModelAdmin):
 class StandortAdmin(admin.ModelAdmin):
     form = StandortAdminForm
     list_display = ["name", "organisation"]
+    actions = ["loeschen_oder_archivieren"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Löschen oder archivieren (bei Verwendung)")
+    def loeschen_oder_archivieren(self, request, queryset):
+        archiviert = 0
+        geloescht = 0
+
+        for standort in list(queryset):
+            ergebnis = standorte.loeschen(
+                standort.pk,
+                organisation_id=standort.organisation_id,
+            )
+            if ergebnis == "archiviert":
+                archiviert += 1
+            elif ergebnis == "geloescht":
+                geloescht += 1
+
+        self.message_user(
+            request,
+            f"{archiviert} Standort(e) archiviert, "
+            f"{geloescht} endgültig gelöscht.",
+            level=messages.SUCCESS,
+        )
 
     def get_readonly_fields(self, request, obj=None):
         return ["organisation"] if obj is not None else []

@@ -68,3 +68,18 @@ def name_existiert_fuer_organisation(
         standorte = standorte.exclude(pk=ausschliessen_id)
 
     return standorte.exists()
+
+def ist_verwendet(standort_id):
+    return Standort.objects.filter(
+        pk=standort_id,
+        exemplare__isnull=False,
+    ).exists()
+
+
+def archivieren(standort):
+    standort.is_archiviert = True
+    standort.save(update_fields=["is_archiviert"])
+
+
+def loeschen(standort):
+    standort.delete()

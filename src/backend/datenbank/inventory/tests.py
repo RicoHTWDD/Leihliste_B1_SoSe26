@@ -371,6 +371,145 @@ def bilddatei(name="foto.png", format="PNG", gross=False):
     bild.save(puffer, format=format)
     return SimpleUploadedFile(name, puffer.getvalue(), content_type=f"image/{format.lower()}")
 
+class ReferenzdatenApiTest(MitTestdaten):
+    """API-Tests für Kategorien und Standorte mit festgelegtem Organisationskontext."""
+
+    def _organisation_patch(self, viewset_name):
+        return mock.patch(
+            f"inventory.controller.views.{viewset_name}.get_organisation_id",
+            return_value=self.org.id,
+        )
+
+    def test_kategorie_anlegen_201(self):
+        with self._organisation_patch("KategorieViewSet"):
+            response = self.client.post(
+                "/api/inventory/kategorien/",
+                {
+                    "name": "Foto",
+                    "beschreibung": "Kameras und Zubehör",
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 201)
+        kategorie = Kategorie.objects.get(name="Foto")
+        self.assertEqual(kategorie.organisation_id, self.org.id)
+
+    def test_kategorien_liste_und_detail_beachten_organisation(self):
+        fremde_kategorie = Kategorie.objects.create(
+            organisation=self.org2,
+            name="Fremde Kategorie",
+            beschreibung="Gehört einer anderen Organisation",
+        )
+
+        with self._organisation_patch("KategorieViewSet"):
+            response = self.client.get("/api/inventory/kategorien/")
+            fremde_detail = self.client.get(
+                f"/api/inventory/kategorien/{fremde_kategorie.id}/"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        ids = {eintrag["id"] for eintrag in response.data["results"]}
+        self.assertIn(self.kategorie.id, ids)
+        self.assertNotIn(fremde_kategorie.id, ids)
+        self.assertEqual(fremde_detail.status_code, 404)
+
+    def test_kategorie_bearbeiten_erhaelt_typzuordnung(self):
+        with self._organisation_patch("KategorieViewSet"):
+            response = self.client.patch(
+                f"/api/inventory/kategorien/{self.kategorie.id}/",
+                {"beschreibung": "Aktualisierte Beschreibung"},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.kategorie.refresh_from_db()
+        self.typ.refresh_from_db()
+
+        self.assertEqual(self.kategorie.beschreibung, "Aktualisierte Beschreibung")
+        self.assertEqual(self.typ.kategorie_id, self.kategorie.id)
+
+    def test_kategorie_name_ueber_100_zeichen_wird_abgelehnt(self):
+        with self._organisation_patch("KategorieViewSet"):
+            response = self.client.post(
+                "/api/inventory/kategorien/",
+                {
+                    "name": "x" * 101,
+                    "beschreibung": "Zu langer Name",
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("name", response.data)
+        self.assertFalse(Kategorie.objects.filter(name="x" * 101).exists())
+
+    def test_standort_anlegen_201(self):
+        with self._organisation_patch("StandortViewSet"):
+            response = self.client.post(
+                "/api/inventory/standorte/",
+                {
+                    "name": "Raum A 101",
+                    "beschreibung": "Hauptgebäude",
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 201)
+        standort = Standort.objects.get(name="Raum A 101")
+        self.assertEqual(standort.organisation_id, self.org.id)
+
+    def test_standorte_liste_und_detail_beachten_organisation(self):
+        fremder_standort = Standort.objects.create(
+            organisation=self.org2,
+            name="Fremder Standort",
+            beschreibung="Gehört einer anderen Organisation",
+        )
+
+        with self._organisation_patch("StandortViewSet"):
+            response = self.client.get("/api/inventory/standorte/")
+            fremdes_detail = self.client.get(
+                f"/api/inventory/standorte/{fremder_standort.id}/"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        ids = {eintrag["id"] for eintrag in response.data["results"]}
+        self.assertIn(self.standort.id, ids)
+        self.assertNotIn(fremder_standort.id, ids)
+        self.assertEqual(fremdes_detail.status_code, 404)
+
+    def test_standort_bearbeiten_erhaelt_exemplarzuordnungen(self):
+        with self._organisation_patch("StandortViewSet"):
+            response = self.client.patch(
+                f"/api/inventory/standorte/{self.standort.id}/",
+                {"beschreibung": "Aktualisierte Beschreibung"},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.standort.refresh_from_db()
+        self.e1.refresh_from_db()
+        self.e2.refresh_from_db()
+
+        self.assertEqual(self.standort.beschreibung, "Aktualisierte Beschreibung")
+        self.assertEqual(self.e1.standort_id, self.standort.id)
+        self.assertEqual(self.e2.standort_id, self.standort.id)
+
+    def test_leere_standort_beschreibung_wird_abgelehnt(self):
+        with self._organisation_patch("StandortViewSet"):
+            response = self.client.post(
+                "/api/inventory/standorte/",
+                {
+                    "name": "Raum B 202",
+                    "beschreibung": "",
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("beschreibung", response.data)
+        self.assertFalse(Standort.objects.filter(name="Raum B 202").exists())
+
 
 MEDIA_TEST = tempfile.mkdtemp()   # Bilder der Tests landen hier, nicht in media/
 

@@ -1,0 +1,235 @@
+@startuml proposed-structure
+' Statische Sicht des Entwurfs: Profil- und Kontaktdaten bearbeiten
+' Architektur: Presentation -> Application -> Domain -> Infrastructure
+' Technologieannahme: React im Frontend, Django / Django REST Framework im Backend
+
+title Soll-Struktur: Profil- und Kontaktdaten bearbeiten
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam nodesep 40
+skinparam ranksep 50
+hide empty members
+hide circle
+
+legend top left
+  | Farbe | Schicht | Aufgabe |
+  |<#FFE0B2>| Presentation | React-Oberfläche und HTTP-Schnittstelle (Django REST Framework) |
+  |<#BBDEFB>| Application | Anwendungsfälle koordinieren und Repository-Port verwenden |
+  |<#C8E6C9>| Domain | Nutzerkonto und fachliche Profilregeln |
+  |<#FFF59D>| Domain-Regeln | Pflichtfelder und E-Mail-Format prüfen |
+  |<#E1BEE7>| Infrastructure | Django-ORM, Anwendungsauthentifizierung und Datenbankzugriff |
+endlegend
+
+package "Frontend (React)" as FRONTEND {
+  class "Profileinstellungen" as UI <<React-Komponente>> #FFE0B2 {
+    Profildaten anzeigen
+    Name / E-Mail / Telefonnummer bearbeiten
+    Pflichtfelder visuell kennzeichnen
+    Speichern / Abbrechen
+    Feldbezogene Fehlermeldungen anzeigen
+    Abbrechen: lokale Änderungen verwerfen
+  }
+}
+
+package "Backend (Django)" as BACKEND {
+
+  package "presentation / controller" as PRESENTATION {
+    class "ProfilView" as VIEW <<APIView / views.py>> #FFE0B2 {
+      GET   /api/me/profil
+      PATCH /api/me/profil
+      get(request)
+      patch(request)
+      IsAuthenticated voraussetzen
+      Nutzer-ID aus dem serverseitigen Authentifizierungskontext beziehen
+      Fehler auf HTTP 400 abbilden
+      Nicht authentifiziert: HTTP 401 / 403 (abhängig von Authentication-Klasse)
+    }
+
+    class "ProfilSerializer" as SER <<serializers.py>> #FFE0B2 {
+      Eingabe: JSON -> Änderungsdaten
+      Ausgabe: Profildaten -> JSON
+      PATCH: nur übermittelte Felder übernehmen
+      Typ- und Strukturprüfung
+      Keine fachlichen Profilregeln
+    }
+  }
+
+  package "application" as APPLICATION {
+    class "ProfilService" as SERVICE <<Anwendungsfall>> #BBDEFB {
+      profil_lesen(nutzer_id)
+      profil_bearbeiten(nutzer_id, aenderungen)
+      Nutzerkonto laden
+      Eindeutigkeit geänderter E-Mail prüfen
+      Domain-Änderung koordinieren
+      Nur bei gültigem Ergebnis speichern
+    }
+
+    interface "NutzerkontoRepository" as REPO_PORT <<Port>> #BBDEFB {
+      finde_nutzerkonto(nutzer_id)
+      ist_email_vergeben(email, ausser_nutzer_id)
+      speichere(nutzerkonto)
+    }
+
+    class "ProfilDatenDTO" as READ_DTO <<DTO>> #BBDEFB {
+      name
+      email
+      telefonnummer [optional]
+    }
+
+    class "ProfilAenderungenDTO" as UPDATE_DTO <<DTO>> #BBDEFB {
+      name [optional]
+      email [optional]
+      telefonnummer [optional]
+      Nicht übermittelte Felder bleiben unverändert
+    }
+
+    class "ProfilAnwendungsfehler" as APP_ERROR <<Anwendungsfehler>> #BBDEFB {
+      feldfehler
+      EMAIL_BEREITS_VERGEBEN
+      meldungen je betroffenem Feld
+    }
+  }
+
+  package "domain" as DOMAIN {
+    class "Nutzerkonto" as USER <<Entität>> #C8E6C9 {
+      id
+      name
+      email
+      telefonnummer [optional]
+      --
+      profildaten_aendern(aenderungen)
+    }
+
+    class "Profilregeln" as RULES <<Domain-Service>> #FFF59D {
+      pruefe_profildaten(bisherige_werte, aenderungen)
+      pruefe_pflichtfelder(name, email)
+      pruefe_email_format(email)
+      PATCH-Werte mit Bestandswerten zusammenführen
+    }
+
+    class "ProfilValidierungsfehler" as ERROR <<Domain-Fehler>> #FFF59D {
+      feldfehler
+      meldungen je betroffenem Feld
+    }
+  }
+
+  package "infrastructure" as INFRA {
+    class "DjangoNutzerkontoRepository" as REPO_IMPL <<Repository-Adapter>> #E1BEE7 {
+      finde_nutzerkonto(nutzer_id)
+      ist_email_vergeben(email, ausser_nutzer_id)
+      speichere(nutzerkonto)
+      ORM-Objekte <-> Domain-Entität abbilden
+    }
+
+    class "NutzerkontoModel" as MODEL <<models.py / Django ORM>> #E1BEE7 {
+      id : PrimaryKey
+      name
+      email : EmailField(unique=True)
+      telefonnummer [nullable]
+    }
+
+    class "Anwendungs-Authentifizierung" as AUTH <<Authentifizierungsadapter>> #E1BEE7 {
+      Anmeldung bzw. Anmeldedaten prüfen
+      Authentifizierte Nutzer-ID bereitstellen
+      Principal mit is_authenticated bereitstellen
+      Kein Django-User-Model erforderlich
+      Nicht authentifizierte Anfragen ablehnen
+    }
+  }
+}
+
+class "Datenbank" as DB <<Datenbank>> #E1BEE7
+
+' --- Presentation ---
+UI ..> VIEW : GET / PATCH
+VIEW ..> SER : JSON serialisieren / deserialisieren
+VIEW ..> SERVICE : Anwendungsfall aufrufen
+VIEW ..> AUTH : authentifizierte Nutzer-ID beziehen
+
+SER ..> READ_DTO : Profildaten als JSON ausgeben
+SER ..> UPDATE_DTO : JSON in Änderungsdaten umwandeln
+
+' --- Application ---
+SERVICE ..> REPO_PORT : Nutzerkonto laden / speichern
+SERVICE ..> USER : Profil lesen / ändern
+SERVICE ..> READ_DTO : Rückgabedaten
+SERVICE ..> UPDATE_DTO : Eingabedaten
+SERVICE ..> ERROR : Domain-Fehler abfangen
+SERVICE ..> APP_ERROR : in Anwendungsfehler übersetzen
+
+' --- Domain ---
+USER ..> RULES : fachliche Änderung prüfen
+RULES ..> ERROR : bei Regelverletzung
+
+' --- Fehlerbehandlung ---
+VIEW ..> APP_ERROR : auf HTTP 400 abbilden
+
+' --- Infrastructure ---
+REPO_IMPL ..|> REPO_PORT : implementiert
+REPO_IMPL ..> MODEL : ORM-Zugriff
+REPO_IMPL ..> USER : Domain-Entität abbilden
+MODEL ..> DB : lesen / schreiben
+
+note right of VIEW
+  Sicherheitsregel:
+  Die Nutzer-ID wird ausschließlich aus dem
+  serverseitig geprüften Authentifizierungskontext
+  bezogen.
+
+  Die View übernimmt keine Nutzer-ID aus dem
+  URL-Pfad oder Request-Body.
+
+  Die authentifizierte Nutzer-ID wird an den
+  ProfilService weitergegeben.
+end note
+
+note right of SER
+  Der Serializer übernimmt die technische
+  Abbildung zwischen HTTP/JSON und den
+  Anwendungsdaten.
+  Er enthält keine fachlichen Regeln wie
+  Pflichtfeld- oder E-Mail-Format-Prüfung.
+end note
+
+note right of RULES
+  Fachliche Regeln:
+  - Name ist Pflicht und darf nicht leer sein.
+  - E-Mail ist Pflicht und darf nicht leer sein.
+  - E-Mail muss syntaktisch gültig sein.
+  - Telefonnummer ist optional.
+  - Bei PATCH werden bestehende Werte und
+    übermittelte Änderungen gemeinsam geprüft.
+  - Bei Fehlern werden alle betroffenen
+    Felder mit einer Meldung zurückgegeben.
+end note
+
+note bottom of UI
+  Abbrechen erfolgt ausschließlich im Frontend:
+  lokale Formularänderungen verwerfen,
+  keine PATCH-Anfrage senden.
+end note
+
+note bottom of REPO_PORT
+  Der Port liegt in der Application-Schicht.
+  Die konkrete Django-Implementierung liegt
+  in Infrastructure. So hängt die Application
+  nicht direkt vom Django-ORM ab.
+end note
+
+note right of REPO_IMPL
+  E-Mail-Eindeutigkeit:
+  - Eigenes Nutzerkonto bei der Prüfung ausschließen.
+  - Datenbank-Constraint schützt vor Duplikaten.
+  - Unique-Constraint-Verletzung beim Speichern
+    abfangen und als E-Mail-Konflikt melden.
+end note
+
+note bottom of USER
+  Die Domain kennt weder HTTP noch Django,
+  Authentifizierung oder Datenbankzugriffe.
+  Sie entscheidet ausschließlich über den
+  fachlich gültigen Zustand des Nutzerkontos.
+end note
+
+@enduml

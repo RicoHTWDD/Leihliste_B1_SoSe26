@@ -1,0 +1,215 @@
+@startuml proposed-flow
+
+title Soll-Ablauf: Profil- und Kontaktdaten bearbeiten
+
+scale 0.9
+skinparam BoxPadding 10
+skinparam SequenceMessageAlign center
+skinparam ResponseMessageBelowArrow true
+
+autonumber 1
+actor "Nina Nutzerin" as N
+
+box "Presentation" #FFF3E0
+  participant "Profil-Einstellungen\nFrontend (React)" as FE #FFE0B2
+  participant "ProfilView\n(Django REST Framework)" as VIEW #FFE0B2
+  participant "ProfilSerializer\n(serializers.py)" as SER #FFE0B2
+end box
+
+box "Application" #E3F2FD
+  participant "ProfilService\n(Anwendungsfall)" as SERVICE #BBDEFB
+  participant "ProfilAnwendungsfehler" as APP_ERROR #BBDEFB
+end box
+
+box "Domain" #E8F5E9
+  participant "Nutzerkonto\n(Profil- und Kontaktdaten)" as USER #C8E6C9
+  participant "Profilregeln" as RULES #FFF59D
+end box
+
+box "Infrastructure" #F3E5F5
+  participant "Anwendungs-Authentifizierung\n(Authentication / IsAuthenticated)" as AUTH #E1BEE7
+  participant "Nutzerkonto-Repository\n(Persistenzadapter)" as REPO #E1BEE7
+  database "Datenbank" as DB #E1BEE7
+end box
+
+legend bottom
+  | Farbe | Schicht | Aufgabe |
+  |<#FFE0B2>| Presentation | React-Oberfläche und HTTP-Controller |
+  |<#BBDEFB>| Application | Anwendungsfälle koordinieren |
+  |<#C8E6C9>| Domain | Nutzerkonto und fachliche Zustandsänderungen |
+  |<#FFF59D>| Domain-Regeln | Pflichtfelder und E-Mail-Format prüfen |
+  |<#E1BEE7>| Infrastructure | Authentifizierung und Datenbankzugriff |
+endlegend
+
+note right of AUTH #FFF9C4
+  **Sicherheitsregel:**
+  - Authentifizierung vor Ausführung des
+    Anwendungsfalls prüfen.
+  - Nutzer-ID aus request.user.id beziehen.
+  - Keine Nutzer-ID aus dem Request-Body
+    oder frei vom Frontend übernehmen.
+  - Nicht authentifizierte Anfragen ablehnen.
+end note
+
+note right of SER #FFF9C4
+  **Aufgabe des Serializers:**
+  - JSON in Anwendungsdaten umwandeln.
+  - Datentypen und Datenstruktur prüfen.
+  - Profildaten für die HTTP-Antwort
+    in JSON umwandeln.
+  - Keine fachlichen Profilregeln prüfen.
+
+  Pflichtfelder und E-Mail-Format werden
+  durch die Domain validiert.
+end note
+
+== 1. Profileinstellungen aufrufen ==
+N -> FE : Profileinstellungen öffnen
+FE -> VIEW : GET /api/me/profil
+
+VIEW -> AUTH : Authentifizierung prüfen\n(Session/Token, IsAuthenticated)
+
+alt Nina ist authentifiziert
+  AUTH --> VIEW : request.user.id (nutzer_id)
+  VIEW -> SERVICE : profil_lesen(nutzer_id)
+  SERVICE -> REPO : finde_nutzerkonto(nutzer_id)
+  REPO -> DB : SELECT Nutzerkonto WHERE id = nutzer_id
+  DB --> REPO : gespeicherte Profildaten
+  REPO --> SERVICE : Nutzerkonto
+  SERVICE --> VIEW : ProfilDatenDTO
+  VIEW -> SER : Profildaten serialisieren
+  SER --> VIEW : JSON
+  VIEW --> FE : 200 OK {Name, E-Mail, Telefonnummer}
+  FE --> N : Aktuell gespeicherte Daten anzeigen
+
+else Nina ist nicht authentifiziert
+  AUTH --> VIEW : Authentifizierung fehlgeschlagen
+  VIEW --> FE : 401 Unauthorized / 403 Forbidden\n(abhängig vom Authentifizierungsverfahren)
+  FE --> N : Bitte anmelden
+end
+
+== 2. Profil- und Kontaktdaten bearbeiten und speichern ==
+N -> FE : Name, E-Mail und/oder Telefonnummer ändern
+FE --> N : Geänderte Werte im Formular anzeigen
+N -> FE : "Speichern"
+FE -> VIEW : PATCH /api/me/profil\n{Name?, E-Mail?, Telefonnummer?}
+
+VIEW -> AUTH : Authentifizierung prüfen\n(Session/Token, IsAuthenticated)
+
+alt Nina ist authentifiziert
+  AUTH --> VIEW : request.user.id (nutzer_id)  
+  VIEW -> SER : PATCH-Daten prüfen und umwandeln
+  SER --> VIEW : ProfilAenderungenDTO
+  VIEW -> SERVICE : profil_bearbeiten(nutzer_id, aenderungen)
+
+  SERVICE -> REPO : finde_nutzerkonto(nutzer_id)
+  REPO -> DB : SELECT Nutzerkonto WHERE id = nutzer_id
+  DB --> REPO : Nutzerkonto
+  REPO --> SERVICE : Nutzerkonto
+
+  SERVICE -> USER : profildaten_aendern(aenderungen)
+  USER -> RULES : pruefe_profildaten(bisherige_werte + aenderungen)
+
+  note right of RULES #FFF9C4
+    **Fachliche Regeln:**
+    - Name ist Pflicht und darf nicht leer sein.
+    - E-Mail-Adresse ist Pflicht und darf nicht leer sein.
+    - E-Mail-Adresse muss ein gültiges Format haben.
+    - Telefonnummer ist optional.
+    - Bei PATCH müssen bestehende und neue Werte
+      gemeinsam geprüft werden.
+  end note
+
+alt Alle fachlichen Regeln erfüllt
+  RULES --> USER : gültig
+  USER -> USER : Profildaten übernehmen\n(Name, E-Mail, Telefonnummer)
+  USER --> SERVICE : Nutzerkonto mit aktualisierten Profildaten
+    opt E-Mail-Adresse wurde geändert
+      SERVICE -> REPO : ist_email_vergeben(Nutzerkonto.email, nutzer_id)
+      REPO -> DB : SELECT EXISTS ... WHERE email = Nutzerkonto.email\nAND id != nutzer_id
+      DB --> REPO : true / false
+      REPO --> SERVICE : E-Mail vergeben?
+    end
+    DB --> REPO : true / false
+    REPO --> SERVICE : E-Mail vergeben?
+    alt E-Mail-Adresse bereits vergeben
+      SERVICE -> APP_ERROR : EMAIL_BEREITS_VERGEBEN abbilden
+      APP_ERROR --> SERVICE : ProfilAnwendungsfehler
+      SERVICE --> VIEW : ProfilAnwendungsfehler
+      VIEW --> FE : 400 Bad Request\n{email: bereits vergeben}
+      FE --> N : Fehlermeldung am E-Mail-Feld;\nkeine Speicherung
+
+    else E-Mail-Adresse unverändert oder nicht vergeben
+      SERVICE -> REPO : speichere(Nutzerkonto)
+      REPO -> DB : UPDATE Nutzerkonto\n(Name, E-Mail, Telefonnummer)
+
+      alt Speicherung erfolgreich
+        DB --> REPO : dauerhaft gespeichert
+        REPO --> SERVICE : gespeichertes Nutzerkonto
+        SERVICE --> VIEW : ProfilDatenDTO
+        VIEW -> SER : Profildaten serialisieren
+        SER --> VIEW : JSON
+        VIEW --> FE : 200 OK {aktualisierte Profildaten}
+        FE --> N : Erfolgsmeldung und aktualisierte Daten anzeigen
+
+      else Unique-Constraint verletzt
+        DB --> REPO : Unique-Constraint-Verletzung
+        REPO --> SERVICE : E-Mail-Konflikt
+        SERVICE -> APP_ERROR : EMAIL_BEREITS_VERGEBEN abbilden
+        APP_ERROR --> SERVICE : ProfilAnwendungsfehler
+        SERVICE --> VIEW : ProfilAnwendungsfehler
+        VIEW --> FE : 400 Bad Request\n{email: bereits vergeben}
+        FE --> N : Fehlermeldung am E-Mail-Feld;\nkeine Speicherung
+      end
+    end
+
+  else Mindestens eine fachliche Regel verletzt
+    RULES --> USER : ProfilValidierungsfehler\n{feldfehler}
+    USER --> SERVICE : ProfilValidierungsfehler
+    SERVICE -> APP_ERROR : In ProfilAnwendungsfehler übersetzen
+    APP_ERROR --> SERVICE : ProfilAnwendungsfehler\n{feldfehler}
+    SERVICE --> VIEW : ProfilAnwendungsfehler
+    VIEW --> FE : 400 Bad Request\n{feldbezogene Fehlermeldungen}
+    FE --> N : Fehlermeldungen direkt an den\nbetroffenen Feldern anzeigen;\nkeine Speicherung
+  end
+
+else Nina ist nicht authentifiziert
+  AUTH --> VIEW : Authentifizierung fehlgeschlagen
+  VIEW --> FE : 401 Unauthorized / 403 Forbidden\n(abhängig vom Authentifizierungsverfahren)
+  FE --> N : Bitte anmelden
+end
+
+== 3. Profileinstellungen erneut aufrufen ==
+opt Vorheriges Speichern war erfolgreich
+  N -> FE : Profileinstellungen erneut öffnen
+  FE -> VIEW : GET /api/me/profil
+  VIEW -> AUTH : Authentifizierung prüfen\n(Session/Token, IsAuthenticated)
+
+  alt Nina ist authentifiziert
+    AUTH --> VIEW : request.user.id (nutzer_id)
+    VIEW -> SERVICE : profil_lesen(nutzer_id)
+    SERVICE -> REPO : finde_nutzerkonto(nutzer_id)
+    REPO -> DB : SELECT Nutzerkonto WHERE id = nutzer_id
+    DB --> REPO : zuletzt gespeicherte Profildaten
+    REPO --> SERVICE : Nutzerkonto
+    SERVICE --> VIEW : ProfilDatenDTO
+    VIEW -> SER : Profildaten serialisieren
+    SER --> VIEW : JSON
+    VIEW --> FE : 200 OK {Name, E-Mail, Telefonnummer}
+    FE --> N : Aktualisierte Daten anzeigen
+  
+  else Nina ist nicht authentifiziert
+    AUTH --> VIEW : Authentifizierung fehlgeschlagen
+    VIEW --> FE : 401 Unauthorized / 403 Forbidden\n(abhängig vom Authentifizierungsverfahren)
+    FE --> N : Bitte anmelden
+  end
+end
+
+== 4. Alternativer Ablauf: Bearbeitung abbrechen ==
+N -> FE : Änderungen im Formular vornehmen
+FE --> N : Geänderte Werte lokal im Formular anzeigen
+N -> FE : "Abbrechen"
+FE -> FE : Ungespeicherte Eingaben verwerfen\nund ursprüngliche Werte wiederherstellen
+FE --> N : Bisher gespeicherte Daten anzeigen
+
+@enduml

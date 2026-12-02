@@ -13,12 +13,21 @@ def alle_fuer_organisation(organisation_id, *, include_archivierte=True):
     return kategorien.order_by("name")
 
 
-def hole_fuer_organisation(kategorie_id, organisation_id):
-    """Liefert eine Kategorie nur, wenn sie zu dieser Organisation gehört."""
-    return Kategorie.objects.filter(
+def hole_fuer_organisation(
+    kategorie_id,
+    organisation_id,
+    *,
+    include_archivierte=True,
+):
+    kategorien = Kategorie.objects.filter(
         pk=kategorie_id,
         organisation_id=organisation_id,
-    ).first()
+    )
+
+    if not include_archivierte:
+        kategorien = kategorien.filter(is_archiviert=False)
+
+    return kategorien.first()
 
 
 def anlegen(*, organisation_id, name, beschreibung):

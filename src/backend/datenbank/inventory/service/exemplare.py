@@ -81,16 +81,16 @@ def _bild_angaben(datei):
 
 
 def standort_laden(standort_id, organisation_id):
-    """Lädt einen Standort der angegebenen Organisation."""
     standort = location_repository.hole_fuer_organisation(
         standort_id,
         organisation_id,
+        include_archivierte=False,
     )
     if standort is None:
         raise RegelVerstoss(
             feldfehler={
                 "standort": [
-                    "Dieser Standort existiert nicht oder gehört nicht zu dieser Organisation."
+                    "Dieser Standort ist nicht verfügbar oder gehört nicht zu dieser Organisation."
                 ]
             }
         )

@@ -459,6 +459,24 @@ class CategoryRepositoryTest(MitTestdaten):
         self.assertEqual(aktualisiert.id, kategorie_id)
         self.assertEqual(aktualisiert.organisation_id, self.org.id)
         self.assertEqual(self.typ.kategorie_id, kategorie_id)
+        
+        def test_archivierter_eintrag_nur_mit_option_auffindbar(self):
+            self.kategorie.is_archiviert = True
+            self.kategorie.save(update_fields=["is_archiviert"])
+
+            self.assertIsNotNone(
+                category_repository.hole_fuer_organisation(
+                    self.kategorie.id,
+                    self.org.id,
+                )
+            )
+            self.assertIsNone(
+                category_repository.hole_fuer_organisation(
+                    self.kategorie.id,
+                    self.org.id,
+                    include_archivierte=False,
+                )
+            )
 
 
 class LocationRepositoryTest(MitTestdaten):
@@ -510,6 +528,24 @@ class LocationRepositoryTest(MitTestdaten):
         self.assertEqual(aktualisiert.id, standort_id)
         self.assertEqual(aktualisiert.organisation_id, self.org.id)
         self.assertEqual(self.e1.standort_id, standort_id)
+        
+        def test_archivierter_eintrag_nur_mit_option_auffindbar(self):
+            self.kategorie.is_archiviert = True
+            self.kategorie.save(update_fields=["is_archiviert"])
+
+            self.assertIsNotNone(
+                category_repository.hole_fuer_organisation(
+                    self.kategorie.id,
+                    self.org.id,
+                )
+            )
+            self.assertIsNone(
+                category_repository.hole_fuer_organisation(
+                    self.kategorie.id,
+                    self.org.id,
+                    include_archivierte=False,
+                )
+            )
 
 
 # =============================================================================

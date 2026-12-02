@@ -36,20 +36,25 @@ def alle_lesen():
 
 # Hilfsfunktionen
 
-def _kategorie_laden(daten, organisation_id):
-    """Lädt eine Kategorie innerhalb der Organisation."""
+def _kategorie_laden(
+    daten,
+    organisation_id,
+    *,
+    include_archivierte=False,
+):
     if "kategorie" not in daten:
         return None
 
     kategorie = category_repository.hole_fuer_organisation(
         daten["kategorie"],
         organisation_id,
+        include_archivierte=include_archivierte,
     )
     if kategorie is None:
         raise RegelVerstoss(
             feldfehler={
                 "kategorie": [
-                    "Diese Kategorie existiert nicht oder gehört nicht zu dieser Organisation."
+                    "Diese Kategorie ist nicht verfügbar oder gehört nicht zu dieser Organisation."
                 ]
             }
         )
@@ -175,16 +180,24 @@ def bearbeiten_pruefen(
     organisation_id,
     aktuelle_kategorie_id,
 ):
-    """Prüft eine Typänderung, bevor ein Admin-Formular speichert."""
     regeln.pruefe_typ_bearbeiten(aenderungen)
 
-    kategorie_daten = {
-        "kategorie": aenderungen.get(
-            "kategorie",
+    if "kategorie" in aenderungen:
+        kategorie = _kategorie_laden(aenderungen, organisation_id)
+    else:
+        kategorie = category_repository.hole_fuer_organisation(
             aktuelle_kategorie_id,
+            organisation_id,
+            include_archivierte=True,
         )
-    }
-    kategorie = _kategorie_laden(kategorie_daten, organisation_id)
+
+    if kategorie is None:
+        raise RegelVerstoss(
+            feldfehler={
+                "kategorie": ["Diese Kategorie wurde nicht gefunden."]
+            }
+        )
+
     _kategorie_organisation_pruefen(kategorie, organisation_id)
 
 # Löschen

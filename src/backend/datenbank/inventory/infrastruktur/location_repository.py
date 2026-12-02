@@ -52,3 +52,19 @@ def aktualisieren(standort, aenderungen):
         standort.save(update_fields=geaenderte_felder)
 
     return standort
+
+def name_existiert_fuer_organisation(
+    organisation_id,
+    name,
+    *,
+    ausschliessen_id=None,
+):
+    standorte = Standort.objects.filter(
+        organisation_id=organisation_id,
+        name=name,
+    )
+
+    if ausschliessen_id is not None:
+        standorte = standorte.exclude(pk=ausschliessen_id)
+
+    return standorte.exists()

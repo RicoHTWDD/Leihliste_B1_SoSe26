@@ -53,6 +53,11 @@ PFLICHTFELDER_TYP = {
     "maximale_ausleihzeit": "Bitte eine maximale Ausleihzeit angeben.",
 }
 
+PFLICHTFELDER_REFERENZDATEN = {
+    "name": "Bitte einen Namen angeben.",
+    "beschreibung": "Bitte eine Beschreibung angeben.",
+}
+
 # Codes für abgelehnte Löschungen (der Controller antwortet dann mit 409)
 LETZTES_EXEMPLAR = "LETZTES_EXEMPLAR"
 ANFRAGEN_VORHANDEN = "ANFRAGEN_VORHANDEN"
@@ -225,3 +230,18 @@ def pruefe_kategorie_organisation(kategorie_organisation_id, gegenstand_organisa
             ]
         }
     return {}
+
+def pruefe_referenzdaten_anlegen(daten):
+    fehler = pruefe_pflichtfelder(daten, PFLICHTFELDER_REFERENZDATEN)
+    fehler.update(pruefe_name(daten.get("name")))
+    _werfen_wenn_fehler(fehler)
+    
+def pruefe_referenzdaten_bearbeiten(aenderungen):
+    relevante_pflichtfelder = {
+        feld: meldung
+        for feld, meldung in PFLICHTFELDER_REFERENZDATEN.items()
+        if feld in aenderungen
+    }
+    fehler = pruefe_pflichtfelder(aenderungen, relevante_pflichtfelder)
+    fehler.update(pruefe_name(aenderungen.get("name")))
+    _werfen_wenn_fehler(fehler)

@@ -7,6 +7,7 @@ Datenbankzugriffe laufen über das Kategorie-Repository.
 from django.db import transaction
 
 from inventory.domaene.regeln import RegelVerstoss
+from inventory.domaene import regeln
 from inventory.infrastruktur import category_repository
 
 
@@ -28,10 +29,66 @@ def einzel_lesen(kategorie_id, organisation_id):
         organisation_id,
     )
 
+def anlegen_pruefen(daten, *, organisation_id):
+    """Prüft Referenzdaten, ohne sie zu speichern."""
+    regeln.pruefe_referenzdaten_anlegen(daten)
+
+    if category_repository.name_existiert_fuer_organisation(
+        organisation_id,
+        daten["name"],
+    ):
+        raise RegelVerstoss(
+            feldfehler={
+                "name": [
+                    "Dieser Name wird in der Organisation bereits verwendet."
+                ]
+            }
+        )
+
+
+def _bearbeiten_pruefen(kategorie, aenderungen):
+    unbekannte_felder = set(aenderungen) - FELDER_BEARBEITEN
+    if unbekannte_felder:
+        raise RegelVerstoss(
+            feldfehler={
+                feld: ["Dieses Feld kann hier nicht geändert werden."]
+                for feld in unbekannte_felder
+            }
+        )
+
+    regeln.pruefe_referenzdaten_bearbeiten(aenderungen)
+
+    if (
+        "name" in aenderungen
+        and category_repository.name_existiert_fuer_organisation(
+            kategorie.organisation_id,
+            aenderungen["name"],
+            ausschliessen_id=kategorie.id,
+        )
+    ):
+        raise RegelVerstoss(
+            feldfehler={
+                "name": [
+                    "Dieser Name wird in der Organisation bereits verwendet."
+                ]
+            }
+        )
+
+
+def bearbeiten_pruefen(kategorie_id, aenderungen, *, organisation_id):
+    """Prüft eine Änderung, ohne sie zu speichern."""
+    kategorie = einzel_lesen(kategorie_id, organisation_id)
+    if kategorie is None:
+        return None
+
+    _bearbeiten_pruefen(kategorie, aenderungen)
+
 
 @transaction.atomic
 def anlegen(daten, *, organisation_id):
     """Legt eine Kategorie für eine Organisation an."""
+    anlegen_pruefen(daten, organisation_id=organisation_id)
+
     return category_repository.anlegen(
         organisation_id=organisation_id,
         name=daten["name"],
@@ -46,13 +103,5 @@ def bearbeiten(kategorie_id, aenderungen, *, organisation_id):
     if kategorie is None:
         return None
 
-    unbekannte_felder = set(aenderungen) - FELDER_BEARBEITEN
-    if unbekannte_felder:
-        raise RegelVerstoss(
-            feldfehler={
-                feld: ["Dieses Feld kann hier nicht geändert werden."]
-                for feld in unbekannte_felder
-            }
-        )
-
+    _bearbeiten_pruefen(kategorie, aenderungen)
     return category_repository.aktualisieren(kategorie, aenderungen)

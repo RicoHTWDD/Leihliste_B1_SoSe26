@@ -52,3 +52,18 @@ def aktualisieren(kategorie, aenderungen):
         kategorie.save(update_fields=geaenderte_felder)
 
     return kategorie
+
+def name_existiert_fuer_organisation(
+    organisation_id,
+    name,
+    *,
+    ausschliessen_id=None,
+):
+    kategorien = Kategorie.objects.filter(
+        organisation_id=organisation_id,
+        name=name,
+    )
+    if ausschliessen_id is not None:
+        kategorien = kategorien.exclude(pk=ausschliessen_id)
+        
+    return kategorien.exists()

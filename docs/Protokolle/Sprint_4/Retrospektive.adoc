@@ -1,0 +1,69 @@
+== Retrospektive — Sprint 4
+
+:doctype: article
+:toc: left
+
+== Datum
+03.12.2026
+
+== Ziele der Retrospektive
+
+Einen offenen und konstruktiven Rückblick auf Sprint 4 zu ermöglichen, um Erkenntnisse zu gewinnen, Verbesserungen zu identifizieren und die Zusammenarbeit im Team weiter zu stärken.
+
+== Stop / Start / Continue
+
+Die Gruppe sammelt Eindrücke und Erkenntnisse von jedem einzelnen Teammitglied, um daraus konkrete Maßnahmen abzuleiten.
+
+=== Stop -> Start
+
+Jeder Stop-Punkt wird direkt mit der konkreten Start-Maßnahme verbunden, die daraus folgt.
+
+[cols="2,3,1",options="header"]
+|===
+|Stop (Problem) |Start (konkrete Maßnahme) | Verantwortlich
+
+| In Meetings wird zu wenig gesprochen, sodass Monologe entstehen. Fragen werden oft bis zum nächsten Meeting aufgeschoben.
+| Aktivere Beteiligung aller in den Meetings. Offene Fragen nicht aufschieben, sondern direkt und zeitnah in Discord stellen.
+| Alle
+
+| Zu wenig Status-Updates und mangelnde interne Kommunikation zwischen Entwickler*innen bzw. Arbeitspartnern (führt zu Merge-Konflikten).
+| Regelmäßigere Updates zum eigenen Fortschritt geben und sich innerhalb des Dev-Teams enger absprechen, um Merge-Konflikte zu vermeiden.
+| Dev-Team / Alle
+
+| Deadlines werden nicht zuverlässig eingehalten und das Arbeitstempo ist teilweise zu gering.
+| Deadlines verbindlich einhalten (insbesondere eine *24-Stunden-Deadline* für das Eintragen in Issues) und Aufgaben zügiger vorantreiben.
+| Alle
+
+| Zu wenig kontinuierliche Arbeit am Backlog.
+| Das Backlog regelmäßiger und aktiver pflegen und bearbeiten.
+| Alle
+
+| Pull Requests ohne Kommentare und liegenbleibende Branches im Repository.
+| In Pull Requests konsequent Kommentare hinterlassen und eigene Branches sofort nach dem Merge löschen.
+| Alle
+
+|===
+
+=== Continue (weitermachen)
+
+Liste von Dingen, die gut laufen und weitergeführt werden sollen:
+
+==== Punkte:
+
+- Respektvoller und kollegialer Umgang im Team.
+- Gute und klare Aufgabenstruktur.
+- Eigenständige Selbsteinteilung in die Aufgaben.
+
+== Aktionen / ToDos
+
+Eine zusammenfassende Liste aller vereinbarten Aktionen für den kommenden Sprint:
+
+==== Aktion:
+- *24-Stunden-Deadline* beim Eintragen (z. B. Terminumfragen, Aufgaben) konsequent einhalten.
+- Bei Fragen nicht bis zum nächsten Meeting warten, sondern direkt in Discord schreiben.
+- Häufigere Fortschritts-Updates geben und enger mit dem jeweiligen Partner / innerhalb der Devs kommunizieren, um Merge-Konflikte zu vermeiden.
+- In Meetings aktiver mitdiskutieren, um Monologe zu vermeiden.
+- Mehr und kontinuierlicher am Backlog arbeiten sowie das Arbeitstempo leicht anziehen.
+- Bei Pull Requests immer einen Kommentar reinschreiben und eigene Branches direkt nach dem Merge löschen.
+- Aufgabenverteilung offener gestalten, sodass jeder (auch SM und PO) neue Bereiche ausprobieren kann.
+

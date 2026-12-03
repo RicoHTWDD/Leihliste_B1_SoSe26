@@ -1,0 +1,17 @@
+== Meeting 03.12.2026 (Sprint 5 – Weekly)
+:id: meeting03122026
+
+*Datum:* 03.12.2026
+
+=== Agenda
+. Testing (Unit Tests & Testkonzepte)
+. Teamcharta aktualisieren
+
+=== Beschlüsse & Aufgaben
+
+* *Testing:*
+  ** *Unit Tests:* Unit Tests werden gezielt anhand der jeweiligen User Stories geschrieben.
+  ** *Testkonzepte:* Zusätzlich werden die entsprechenden Testkonzepte erstellt und dokumentiert.
+
+* *Organisation & Dokumentation:*
+  ** *Teamcharta:* Das Teamcharte muss angepasst werden und wird nöchste Woche.

@@ -1,0 +1,269 @@
+= Testkonzept: Issue 205. Unbefugter Zugriff auf persönliche Daten
+
+include::../_includes/default-attributes.inc.adoc[]
+// Platzhalter für weitere Dokumenten-Attribute
+---
+
+== Teststrategie
+
+Für das Risiko „Unbefugter Zugriff auf persönliche Daten“ ist der Integrationstest über die API der wichtigste Test.
+Der Schutz wirkt nur, wenn jeder Endpunkt die Anmeldung verlangt und die Daten nach dem angemeldeten Nutzer filtert.
+Das zeigt sich erst, wenn Anmeldung, Endpunkt und Datenbank zusammenarbeiten.
+
+Unit-Tests sichern die einzelnen Bausteine des Schutzes ab.
+Ein Beispiel: Der Nutzer einer Ausleihanfrage kommt aus der Anmeldung und nicht aus der Anfrage.
+Was nur im Browser sichtbar ist, prüfen wir manuell, weil es im Frontend noch kein Testwerkzeug gibt.
+
+Wir übernehmen den Aufbau der vorhandenen Tests in `inventory/tests.py`: Regeln ohne Datenbank, Endpunkte mit ihren Statuscodes.
+Die Tests schreiben wir in Woche 2 von Sprint 5, also vor der Umsetzung.
+Die Integrationstests schlagen deshalb zuerst fehl und werden mit der Umsetzung von #16 und #44 grün.
+
+== Produktrisiken und Testschwerpunkte
+
+[cols="3,2,1,1,1,4",options="header"]
+|===
+|Produktrisiko |Betroffen |Wahrscheinlichkeit |Auswirkung |Risikostufe |Begründung und Annahmen
+
+|*Unbefugter Zugriff auf persönliche Daten* +
+Wenn eine Person nicht angemeldet ist oder als ein anderer Nutzer angemeldet ist, kann das System ihr persönliche Daten eines Nutzers zeigen oder Änderungen daran annehmen. Name, E-Mail-Adresse, Telefonnummer und Ausleihanfragen dieses Nutzers sind dann für Fremde sichtbar oder veränderbar.
+|#16 (AK 12 und 14), #44 (AK 1 und 8), #41 (AK 1), Einschränkungen „DSGVO-Konformität“ und „Cybersecurity“
+|hoch (momentan)
+|hoch
+|hoch
+|*Begründung* +
+Auf `main` verlangt kein Endpunkt eine Anmeldung. Die Inventar-API nimmt schreibende Aufrufe ohne Anmeldung an. Die Anfragen-API setzt einen angemeldeten Nutzer voraus, prüft ihn aber nicht. Ohne Anmeldung antwortet sie deshalb mit HTTP 500 statt mit einer Ablehnung. Ihre Antworten enthalten Name und E-Mail-Adresse des Nutzers. Anmeldung und Profil entstehen in Sprint 5 neu. Jeder neue Endpunkt ist offen, solange er die Anmeldung nicht ausdrücklich verlangt. +
+*Annahme* +
+Das System ist nach dem Deployment auch außerhalb des Teams erreichbar. Rechte nach Rollen setzt das Team in Sprint 5 noch nicht um. Dieses Risiko betrifft deshalb nur die Anmeldung und die Zuordnung zum eigenen Konto. Nach dem Merge von #16 und #44 prüft das Team die Endpunkte erneut und bewertet die Wahrscheinlichkeit für den aktuellen Stand.
+|===
+
+=== Risiko – Unbefugter Zugriff auf persönliche Daten
+
+Testbedingung:: Aufruf eines Endpunkts mit persönlichen Daten in drei Situationen: ohne Anmeldung, nach dem Logout mit der alten Sitzung und angemeldet als ein anderer Nutzer. Wir prüfen das Profil (lesen und ändern) und die eigenen Ausleihanfragen. In keiner Situation darf die Antwort Daten des betroffenen Nutzers enthalten. Seine gespeicherten Daten müssen unverändert bleiben.
+
+Teststufe:: Integrationstest über die API mit einer Testdatenbank. Wir prüfen, wie Anmeldung, Endpunkt und Datenbankabfrage zusammenarbeiten. Ein Modultest zeigt nicht, ob ein Endpunkt die Anmeldung tatsächlich verlangt. Nach jedem Aufruf lesen wir die Daten des Nutzers erneut aus der Datenbank. Der Statuscode allein zeigt uns nicht, ob Daten geändert wurden.
+
+Nachweis:: Für das Sprint Review planen wir Aufrufe auf `main` mit zwei Nutzern, Nina und Max. Ohne Anmeldung und nach dem Logout erwarten wir HTTP 401 oder 403 für `GET` und `PATCH /api/me/profil` und für `GET /api/lending/anfragen/meine_anfragen/`. Angemeldet als Max erwarten wir nur die Daten von Max. Ruft Max eine Ausleihanfrage von Nina über ihre ID auf, erwarten wir HTTP 404. Schickt Max beim Ändern des Profils die ID von Nina mit, bleibt das Profil von Nina unverändert. Nach jedem Aufruf vergleichen wir Name, E-Mail-Adresse und Telefonnummer von Nina mit den Werten vor dem Aufruf.
+
+Offene Frage:: Wie meldet sich ein Nutzer an, mit einer Sitzung oder mit einem Token? Der Entwurf zu #44 nennt beides. Davon hängt ab, wie der Test einen Nutzer anmeldet und wie wir den Logout prüfen. Offen ist auch, wie das System den angemeldeten Nutzer bestimmt: Der Entwurf zu #44 verwendet `request.user.id`, die Tech-Story #164 sieht eine Verknüpfung zwischen Django-User und `Nutzer` vor. Das Team klärt beides, bevor wir die Tests für Logout und Profil schreiben.
+
+== Testarten
+
+=== Unit-Tests
+
+Unit-Tests prüfen einzelne Klassen oder Funktionen isoliert voneinander.
+In diesem Projekt sind das Tests ohne Datenbank (`SimpleTestCase`), wie `RegelnTest` in `inventory/tests.py`.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Ziel
+| Sicherstellen, dass die einzelnen Bausteine des Schutzes richtig arbeiten
+
+| Umfang
+| Vorhandener Code in `lending`: Der `AusleihanfrageSerializer` nimmt `nutzer` und `organisation` nicht aus der Anfrage an. `perform_create` setzt beide aus dem angemeldeten Nutzer. Die Ausgabe des Serializers enthält weder Telefonnummer noch Passwort-Hash. +
+Neu in Sprint 5: Der `ProfilService` aus dem Entwurf zu #44 lädt und speichert nur das Konto, dessen ID er von der View bekommt. Die Regeln der Anmeldung (#16) kommen dazu, sobald der Entwurf zu #16 vorliegt.
+
+| Werkzeug
+| `unittest` über den Django-Testrunner, Klasse `django.test.SimpleTestCase`
+
+| Mocking (Faken / Simulieren)
+| `unittest.mock`: Im Test für `perform_create` ersetzt ein Mock den Serializer. Im Test für den `ProfilService` ersetzt ein nachgebautes `NutzerkontoRepository` die Datenbank.
+
+| Abdeckungsziel
+| Jede Regel des Schutzes ist durch mindestens einen Unit-Test belegt. Zielwerte in Prozent stehen im Abschnitt „Testabdeckung“.
+
+| Ausführung
+| Lokal vor jedem Pull Request. Eine CI-Pipeline gibt es noch nicht.
+|===
+
+=== Integrationstests
+
+Integrationstests prüfen das Zusammenspiel mehrerer Komponenten, z. B. Service und Datenbank.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Ziel
+| Sicherstellen, dass ein Endpunkt mit persönlichen Daten die Anmeldung verlangt und nur Daten des angemeldeten Nutzers liefert oder ändert
+
+| Umfang
+| `GET` und `PATCH /api/me/profil` (#44), `GET /api/lending/anfragen/meine_anfragen/` und der Aufruf einer einzelnen Ausleihanfrage. Jeder Endpunkt wird ohne Anmeldung, nach dem Logout und als anderer Nutzer aufgerufen.
+
+| Werkzeug
+| `django.test.TestCase` und `APIClient` aus dem Django REST Framework, gestartet über den Django-Testrunner
+
+| Testdaten
+| Django legt für jeden Testlauf eine eigene Datenbank `test_leihliste` an und löscht sie danach wieder. Jeder Test legt seine Daten selbst an: zwei Nutzer, Nina und Max, mit je einer Ausleihanfrage. Vorbild ist die Klasse `MitTestdaten` in `inventory/tests.py`. Der Datenbanknutzer `leihliste_user` braucht dafür Rechte für die Testdatenbank (siehe „Lokale Entwicklung“).
+
+| Ausführung
+| Lokal vor jedem Pull Request und vor dem Sprint Review
+|===
+
+=== Optional: End-to-End-Tests (E2E)
+
+E2E-Tests simulieren echte Nutzerinteraktionen durch die gesamte Anwendung.
+
+In Sprint 5 setzen wir keine E2E-Tests ein.
+ADR-006 sieht dafür Playwright vor.
+Im Frontend ist aber noch kein Testwerkzeug eingerichtet: `package.json` enthält kein Skript `test`.
+Den Weg durch die Oberfläche prüfen wir deshalb manuell.
+
+=== Manuelle Tests
+
+Hier stehen die Tests, die wir in Sprint 5 nicht automatisieren.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Ziel
+| Prüfen, was die automatischen Tests nicht zeigen: das Verhalten im Browser am laufenden System
+
+| Umfang
+| Weiterleitung zum Dashboard nach der Anmeldung (#16, AK 5). Logout-Button und Weiterleitung zur Login-Seite (AK 10 und 11). Nach dem Logout zeigt die Seite mit dem Profil keine Daten mehr, auch nicht über „Zurück“ im Browser (AK 12).
+
+| Vorgehen
+| Am laufenden System mit Docker Compose und den beiden Demo-Nutzern aus `seed_data`, vor dem Sprint Review
+
+| Dokumentation
+| Ergebnis als Kommentar im Issue der Story
+|===
+
+== Nicht getestet
+
+Es ist genauso wichtig zu dokumentieren, was und warum bewusst NICHT getestet wird. Das verhindert Missverständnisse und zeigt, dass die Entscheidung bewusst getroffen wurde.
+
+[cols="2,3", options="header"]
+|===
+| Bereich | Begründung
+
+|Rechte nach Rollen
+|Wir setzen die Verteilung von Zugriffsrechten in Sprint 5 noch nicht um. Ob ein Ausleiher Inventar ändern oder Anfragen entscheiden darf, zeigt dieser Test nicht.
+
+|Ausleihhistorie (#41)
+|Die Akzeptanzkriterien von #41 beschreiben Ausleihen mit Rückgabedatum. Ein Modell für Ausleihen gibt es noch nicht. Sobald es einen Endpunkt für die Historie gibt, nehmen wir ihn in den Test auf.
+
+|Passwörter (Speicherung, Zurücksetzen in #17)
+|Unser Test betrifft den Zugriff auf Daten. Wie Passwörter gespeichert und zurückgesetzt werden, braucht einen eigenen Test.
+
+|Automatische Tests im Frontend
+|Im Frontend gibt es noch kein Testwerkzeug. Weiterleitung und Anzeige (#16, AK 5, 10 und 11) prüfen wir manuell. Dass das Frontend eine Seite ohne Anmeldung nicht anzeigt, schützt die Daten nicht. Den Schutz prüfen die Tests der API.
+|===
+
+== Werkzeuge & Frameworks
+
+[cols="1,2,2", options="header"]
+|===
+| Werkzeug | Zweck | Dokumentation
+
+| Django-Testrunner mit `unittest`
+| Unit- und Integrationstests im Backend (`SimpleTestCase`, `TestCase`)
+| https://docs.djangoproject.com/en/6.0/topics/testing/
+
+| Testwerkzeuge des Django REST Framework
+| Aufrufe der API im Test (`APIClient`, `APIRequestFactory`)
+| https://www.django-rest-framework.org/api-guide/testing/
+
+| `unittest.mock`
+| Ersetzen von Abhängigkeiten in Unit-Tests
+| https://docs.python.org/3/library/unittest.mock.html
+
+| coverage.py
+| Messung der Testabdeckung
+| https://coverage.readthedocs.io/
+|===
+
+NOTE: ADR-006 (Status „Vorgeschlagen“) nennt pytest und Playwright. Beide sind im Repository nicht eingerichtet. Die vorhandenen Tests und der Plan für Sprint 5 nutzen `unittest`. Wir sollten entscheiden, ob ADR-006 angepasst wird.
+
+== Testabdeckung
+
+_Definiert die angestrebten Mindestwerte für die Testabdeckung._
+
+Die Zielwerte in der Tabelle sind ein Vorschlag für die Bausteine dieses Risikos.
+
+[cols="1,1,2", options="header"]
+|===
+| Schicht | Zielwert | Bemerkung
+
+| Service und Domäne (`users`)
+| ≥ 90 % (Vorschlag)
+| Diesen Code gibt es noch nicht. Er entsteht in Sprint 5 mit #16 und #44. Zum Vergleich: `inventory/service` erreicht 91 bis 97 %, `inventory/domaene` 99 %.
+
+| Persistenz-Schicht (Modelle, Repository)
+| kein eigener Zielwert
+| Wird über die Integrationstests mit geprüft.
+
+| Controller / API (`users`)
+| ≥ 90 % (Vorschlag)
+| Zum Vergleich: inventory/service erreicht 91 bis 97 %, inventory/domaene 99 %. Zum Vergleich: `inventory/controller/views.py` erreicht 100 %. Für `lending` gibt es noch keine Tests (`lending/views.py`: 42 %). Unsere Tests prüfen dort nur die Zuordnung zum angemeldeten Nutzer.
+
+| Frontend-Komponenten
+| kein Zielwert in Sprint 5
+| Im Frontend gibt es noch kein Testwerkzeug. Wir prüfen manuell.
+|===
+
+Stand am 05.12.2026: 42 Tests, alle in `inventory`. Sie decken 78 % der Anweisungen im Backend ab (ohne Migrationen und Testdateien).
+Für dieses Risiko zählt zusätzlich: Jeder Endpunkt mit persönlichen Daten hat je einen Test für die drei Situationen aus der Testbedingung.
+
+
+== Integration in den Entwicklungsprozess
+
+=== Ausführung der Tests
+==== Lokale Entwicklung
+[source,bash]
+----
+# Einmalig je Datenbank-Volume: Rechte für die Testdatenbank vergeben (Vorschlag)
+docker compose exec datenbank mariadb -uroot -prootpassword -e "GRANT ALL ON test_leihliste.* TO 'leihliste_user'@'%';"
+
+# Alle Tests des Backends ausführen
+docker compose exec backend python manage.py test
+
+# Nur die Tests zu diesem Risiko ausführen
+docker compose exec backend python manage.py test lending users
+
+# Testabdeckung messen und anzeigen
+docker compose exec backend coverage run --source=. --omit="*/migrations/*,*/tests.py" manage.py test
+docker compose exec backend coverage report
+----
+
+NOTE: Django legt für jeden Testlauf die Datenbank `test_leihliste` an. Das Image `mariadb:11` gibt dem Nutzer `leihliste_user` nur Rechte für die Datenbank `leihliste`. Ein Testlauf mit Datenbank bricht deshalb mit „Access denied“ ab, solange das Recht fehlt. Tests ohne Datenbank (`SimpleTestCase`) laufen auch ohne dieses Recht. Der erste Befehl ist ein Vorschlag. Wie die Rechte dauerhaft vergeben werden, entscheidet das Team.
+
+==== CI-Pipeline
+
+Eine CI-Pipeline gibt es noch nicht. Im Repository liegt kein Workflow unter `.github/workflows`.
+ADR-005 legt GitHub Actions als Werkzeug fest.
+Bis die Pipeline eingerichtet ist, führen wir die Tests lokal vor jedem Pull Request aus.
+
+=== Definition of Done
+
+Die Teamcharta nennt diese Testkriterien in der Definition of Done:
+
+* [ ] Unittests wurden geschrieben und sind grün
+* [ ] Integrationstests wurden geschrieben und sind grün
+* [ ] Keine bekannten Bugs
+
+Die Teamcharta nennt außerdem einen Test im Staging-System.
+Das Dokument `deployment.adoc` beschreibt noch kein Staging-System für unser Projekt.
+Wir prüfen deshalb lokal mit Docker Compose.
+
+Vorschlag für Stories mit persönlichen Daten (#16, #41 und #44):
+
+* [ ] Jeder neue Endpunkt mit persönlichen Daten hat einen Test ohne Anmeldung und einen Test als anderer Nutzer
+
+== Fehlerbehandlung & Bugtracking
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Wo werden Bugs erfasst?
+| Als Issue in GitHub mit der Vorlage „Bug Report“ (`.github/ISSUE_TEMPLATE/bug_report.md`). Die Vorlage setzt das Label `bug`.
+
+| Priorisierung
+| Die Vorlage verlangt einen Schweregrad: Kritisch, Hoch, Mittel oder Niedrig. Über die Priorisierung entscheidet laut Teamcharta der Product Owner. Vorschlag für dieses Risiko: Sind Daten eines anderen Nutzers sichtbar oder änderbar, gilt der Fehler mindestens als „Hoch“ und wird im laufenden Sprint behoben.
+
+| Reproduzierbarkeit
+| Die Vorlage verlangt Schritte zur Reproduktion, erwartetes und tatsächliches Verhalten sowie die Umgebung mit Branch und Commit. Belege dürfen keine personenbezogenen Daten enthalten.
+|===

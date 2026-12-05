@@ -1,0 +1,176 @@
+@startuml proposed-structure
+
+title Soll-Struktur: Passwort per E-Mail zurücksetzen (#17)
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam noteBackgroundColor #FFF9C4
+skinparam noteBorderColor #F9A825
+hide empty members
+hide circle
+
+legend top left
+  | Farbe | Schicht | Aufgabe |
+  |<#FCE4EC>| Präsentation | React-Formulare und Rückmeldungen |
+  |<#BBDEFB>| Controller | HTTP/JSON und technische Eingabeprüfung |
+  |<#C8E6C9>| Service | Reset-Ablauf, Tokenprüfung und Änderungen koordinieren |
+  |<#FFF59D>| Fachliche Regeln | Passwortgleichheit und Passwortregeln |
+  |<#E1BEE7>| Infrastruktur | Django-Modelle, Datenbank und E-Mail-Versand |
+endlegend
+
+package "Frontend (React)" {
+  class "Login-Seite" as LOGIN <<React>> #FCE4EC {
+    „Passwort vergessen“-Link
+  }
+
+  class "PasswortResetAnfordernSeite" as REQUEST_UI <<React>> #FCE4EC {
+    E-Mail-Adresse (Pflichtfeld)
+    Absenden
+    Neutrale Bestätigung anzeigen
+  }
+
+  class "PasswortZuruecksetzenSeite" as RESET_UI <<React>> #FCE4EC {
+    Token aus Reset-Link übernehmen
+    Neues Passwort
+    Passwort bestätigen
+    Übereinstimmung direkt anzeigen
+    Fehler und Erfolg anzeigen
+  }
+}
+
+package "Backend (Django) – users/" {
+  package "controller/" {
+    class "PasswortResetController" as CTRL <<Vorschlag>> #BBDEFB {
+      POST /api/users/passwort-reset-anfragen/
+      POST /api/users/passwort-zuruecksetzen/
+      --
+      Anfrage und Ergebnis auf HTTP abbilden
+      Keine Nutzer-ID aus dem Request übernehmen
+    }
+
+    class "PasswortResetSerializer" as SER <<Vorschlag>> #BBDEFB {
+      ResetAnfordern:
+        email (Pflicht, E-Mail-Format)
+      ResetBestaetigen:
+        token (Pflicht)
+        neues_passwort (Pflicht)
+        passwort_bestaetigen (Pflicht)
+      --
+      Passwortfelder auf Gleichheit prüfen
+      Keine Kontenexistenz zurückgeben
+    }
+  }
+
+  package "service/" {
+    class "PasswortResetService" as SERVICE <<Vorschlag>> #C8E6C9 {
+      passwort_reset_anfordern(email)
+      passwort_zuruecksetzen(token, neues_passwort)
+      --
+      Nutzer per E-Mail suchen
+      Token erstellen und Hash persistieren
+      Reset-E-Mail nur für existierende Nutzer senden
+      Token-Typ, Ablauf und Verwendung prüfen
+      Passwort- und Tokenänderung atomar speichern
+    }
+  }
+
+  package "fachliche Regeln" {
+    class "Django-Passwortvalidierung" as RULES <<settings.py>> #FFF59D {
+      AUTH_PASSWORD_VALIDATORS verwenden
+      Passwortbestätigung muss übereinstimmen
+    }
+  }
+
+  package "infrastruktur / users.models" {
+    class "Nutzer" as USER <<bestehendes Django-Model>> #E1BEE7 {
+      organisation : ForeignKey
+      vollstaendiger_name : String
+      email : EmailField (unique)
+      passwort_hash : String
+      telefonnummer : String [optional]
+      benutzerrolle : String
+      kontostatus : String
+      erstellt_am : DateTime
+      aktualisiert_am : DateTime
+    }
+
+    class "AuthToken" as TOKEN <<neues Django-Model>> #E1BEE7 {
+      nutzer : ForeignKey (Nutzer)
+      token_typ : Tokentyp
+      token_hash : String
+      gueltig_bis : DateTime
+      verwendet_am : DateTime [optional]
+      erstellt_am : DateTime
+    }
+
+    enum Tokentyp {
+      email_verifizierung
+      passwort_zuruecksetzen
+    }
+
+    interface "E-Mail-Backend" as MAIL <<Django-Mail-Adapter>> #E1BEE7 {
+      Reset-E-Mail mit einmaligem Link senden
+    }
+  }
+}
+
+class "MariaDB" as DB <<Datenbank>> #E1BEE7
+
+LOGIN --> REQUEST_UI : Link öffnen
+REQUEST_UI --> CTRL : POST Reset-Anfrage
+RESET_UI --> CTRL : POST neues Passwort
+CTRL --> SER : Eingabe prüfen / abbilden
+CTRL --> SERVICE : Service aufrufen
+SERVICE --> USER : Nutzer anhand E-Mail laden
+SERVICE --> TOKEN : Token anlegen / validieren / verbrauchen
+SERVICE --> RULES : Passwort prüfen
+SERVICE --> MAIL : Reset-E-Mail senden
+USER "1" -- "0..*" TOKEN : erhält
+TOKEN ..> Tokentyp : verwendet
+USER --> DB : Lesen / speichern
+TOKEN --> DB : Lesen / speichern
+
+note right of SERVICE
+  Sicherheits- und Datenschutzregeln:
+  - Für vorhandenes und unbekanntes Konto
+    dieselbe neutrale HTTP-Antwort liefern.
+  - E-Mail-Adresse nur für Kontosuche und
+    Versand des Passwort-Reset-Links nutzen.
+  - Kryptografisch zufälligen Token erzeugen;
+    nur dessen Hash persistieren.
+  - Reset nur bei passendem Tokentyp,
+    nicht abgelaufenem und unverbrauchtem Token.
+  - Passwort-Hash und verwendet_am gemeinsam
+    in einer Datenbanktransaktion speichern.
+end note
+
+note right of TOKEN
+  Das logische Modell führt diese Entität
+  als AUTH_TOKEN mit Tokentyp,
+  token_hash, gueltig_bis, verwendet_am
+  und erstellt_am.
+  Passwort-Reset ist keine BENUTZER_VERIFIZIERUNG.
+end note
+
+note bottom of USER
+  Im logischen Datenmodell heißt die Entität
+  BENUTZER; im vorhandenen Django-Code ist sie
+  users.models.Nutzer. Das dortige passwort_hash
+  wird über den Django-Passwort-Hasher aktualisiert.
+end note
+
+note bottom of MAIL
+  Reset-E-Mail ist eine transaktionale E-Mail,
+  keine BENACHRICHTIGUNG des bestehenden
+  fachlichen Benachrichtigungsmodells.
+end note
+
+note bottom of CTRL
+  Die Controller-, Service- und Reset-Model-
+  Erweiterungen sind Vorschläge für #17;
+  sie sind im aktuellen users-App-Code
+  noch nicht implementiert.
+end note
+
+@enduml

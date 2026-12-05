@@ -1,0 +1,129 @@
+@startuml proposed-flow
+
+title Soll-Ablauf: Passwort per E-Mail zurücksetzen (#17)
+
+skinparam BoxPadding 10
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam shadowing false
+skinparam noteBackgroundColor #FFF9C4
+skinparam noteBorderColor #F9A825
+autonumber 1
+
+actor "Nina Nutzerin" as N
+
+box "Frontend (React)" #FCE4EC
+  participant "Login-Seite" as LOGIN #F8BBD0
+  participant "Passwort-Reset-Seite" as UI #F8BBD0
+end box
+
+box "Backend (Django REST Framework)" #E3F2FD
+  participant "PasswortResetController\n(users/controller/)" as CTRL #BBDEFB
+  participant "Serializer" as SER #BBDEFB
+  participant "PasswortResetService\n(users/service/)" as SERVICE #C8E6C9
+end box
+
+box "Persistenz und externer Dienst" #F3E5F5
+  participant "Nutzer\n(users.models.Nutzer)" as USER #E1BEE7
+  participant "AUTH_TOKEN\n(neues Model)" as TOKEN #E1BEE7
+  participant "E-Mail-Backend" as MAIL #E1BEE7
+end box
+
+legend bottom
+  | Farbe | Bereich |
+  |<#F8BBD0>| Frontend |
+  |<#BBDEFB>| Controller und Eingabeabbildung |
+  |<#C8E6C9>| Anwendungsablauf |
+  |<#E1BEE7>| Persistenz und Infrastruktur |
+endlegend
+
+== Passwort-Reset anfordern ==
+N -> LOGIN : „Passwort vergessen“ anklicken
+LOGIN -> UI : Reset-Formular öffnen
+UI --> N : Pflichtfeld E-Mail-Adresse anzeigen
+N -> UI : E-Mail-Adresse eingeben und absenden
+UI -> CTRL : POST /api/users/passwort-reset-anfragen/\n{email}
+CTRL -> SER : Eingabe validieren\n(E-Mail erforderlich und syntaktisch gültig)
+alt Eingabe ungültig
+  SER --> CTRL : Feldfehler
+  CTRL --> UI : 400 Bad Request\n{email: Fehlermeldung}
+  UI --> N : E-Mail-Feldfehler anzeigen
+else Eingabe gültig
+  SER --> CTRL : E-Mail-Adresse
+  CTRL -> SERVICE : passwort_reset_anfordern(email)
+  SERVICE -> USER : Nutzer anhand der eindeutigen E-Mail suchen
+  alt Kein Nutzerkonto gefunden
+    USER --> SERVICE : nicht gefunden
+    note right of SERVICE
+      Keine E-Mail und kein Token anlegen.
+      Die Antwort bleibt identisch, damit
+      die Existenz eines Kontos nicht
+      offengelegt wird.
+    end note
+  else Nutzerkonto gefunden
+    USER --> SERVICE : Nutzer
+    SERVICE -> SERVICE : Einmaliges, kryptografisch zufälliges Token erzeugen
+    SERVICE -> TOKEN : token_hash, token_typ=passwort_zuruecksetzen,\n gueltig_bis, erstellt_am und Nutzer speichern
+    TOKEN --> SERVICE : gespeichertes AUTH_TOKEN
+    SERVICE -> MAIL : Reset-E-Mail an Nutzer.email senden\nmit Link und Ablaufhinweis
+    MAIL --> N : E-Mail mit eindeutigem Reset-Link
+  end
+  SERVICE --> CTRL : neutraler Abschluss
+  CTRL --> UI : 200 OK\n„Wenn ein Konto zu dieser Adresse existiert,\nerhältst du eine E-Mail.“
+  UI --> N : Neutrale Bestätigung anzeigen
+end
+
+note over SERVICE,MAIL
+  Die E-Mail-Adresse wird nur zum Suchen des
+  Nutzerkontos und zum Versand dieser Reset-E-Mail
+  verwendet. Im AUTH_TOKEN liegt nur der Token-Hash;
+  der Klartext-Token wird ausschließlich im Link versendet.
+end note
+
+== Passwort über den Reset-Link ändern ==
+N -> UI : Reset-Link aus der E-Mail öffnen
+UI --> N : Neues Passwort und Bestätigung abfragen
+N -> UI : Beide Passwortfelder ausfüllen und absenden
+UI -> CTRL : POST /api/users/passwort-zuruecksetzen/\n{token, neues_passwort, passwort_bestaetigen}
+CTRL -> SER : Pflichtfelder und Passwortgleichheit prüfen
+alt Passwörter stimmen nicht überein
+  SER --> CTRL : Feldfehler
+  CTRL --> UI : 400 Bad Request\n{passwort_bestaetigen: „Passwörter stimmen nicht überein.“}
+  UI --> N : Fehlermeldung anzeigen; erneute Eingabe ermöglichen
+else Passwörter stimmen überein
+  SER --> CTRL : Reset-Daten
+  CTRL -> SERVICE : passwort_zuruecksetzen(token, neues_passwort)
+  SERVICE -> TOKEN : Hash des Tokens suchen und prüfen:\nTyp, gueltig_bis und verwendet_am
+  alt Token ungültig, abgelaufen oder bereits verwendet
+    TOKEN --> SERVICE : kein gültiger Reset-Token
+    SERVICE --> CTRL : Reset-Token ungültig
+    CTRL --> UI : 400 Bad Request\n„Der Link ist ungültig oder abgelaufen.\nBitte fordere einen neuen an.“
+    UI --> N : Verständliche Fehlermeldung\nund Link zum erneuten Anfordern anzeigen
+  else Token gültig
+    TOKEN --> SERVICE : AUTH_TOKEN und zugehöriger Nutzer
+    SERVICE -> SERVICE : Passwort mit AUTH_PASSWORD_VALIDATORS prüfen
+    alt Passwort entspricht nicht den Passwortregeln
+      SERVICE --> CTRL : Passwortvalidierungsfehler
+      CTRL --> UI : 400 Bad Request\n{neues_passwort: Feldfehler}
+      UI --> N : Passwortregeln-Fehler anzeigen
+    else Passwort gültig
+      group Eine Datenbanktransaktion
+        SERVICE -> USER : passwort_hash mit Django-Passwort-Hasher aktualisieren
+        SERVICE -> TOKEN : verwendet_am setzen
+      end
+      USER --> SERVICE : Passwortänderung gespeichert
+      TOKEN --> SERVICE : Token ist verbraucht
+      SERVICE --> CTRL : erfolgreich
+      CTRL --> UI : 200 OK\n„Dein Passwort wurde geändert.“
+      UI --> N : Bestätigung anzeigen\nund Link zur Anmeldung anbieten
+    end
+  end
+end
+
+note right of TOKEN
+  Ein Reset-Token gehört zu genau einem Nutzer.
+  Nach erfolgreicher Verwendung ist dieser Link
+  durch verwendet_am ungültig.
+end note
+
+@enduml

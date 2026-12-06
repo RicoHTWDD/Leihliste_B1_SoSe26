@@ -1,0 +1,106 @@
+
+== Risiken und Testschwerpunkte
+_Welche Produktrisiken haben Sie als wichtig eingestuft, und
+warum? Auf welchen Funktionen lagen deshalb Ihre Testschwerpunkte? Zeigen Sie an einem
+Risiko den Weg von der Bewertung über Testbedingung und Teststufe bis zum Nachweis._
+
+=== Testschwerpunkte
+
+* Kernfunktion des Produkts (Ausleihen)
+* Schutz vor bösartigen Nutzern
+
+=== Produktrisiken
+[cols="3,2,1,1,1,3",options="header"]
+|===
+|Produktrisiko |Betroffen |Wahrscheinlichkeit |Auswirkung |Risikostufe |Begründung und Annahmen
+
+|Wenn mehrere Ausleihanfragen für denselben Gegenstandstyp überlappende Zeiträume betreffen, kann mehr Bestand genehmigt oder reserviert werden, als physische Exemplare verfügbar sind. Dadurch können zugesagte Ausleihen nicht erfüllt werden.
+|Story „Ausleihanfrage stellen“ und Genehmigungsablauf; logisches Modell AUSLEIHANFRAGE/RESERVIERUNG; Qualitätsmerkmal funktionale Eignung
+|mittel
+|hoch
+|hoch
+|Die Anfrage speichert Gegenstandstyp und Zeitraum; die Reservierung konkreter Exemplare muss diese Informationen mit dem verfügbaren Bestand abgleichen. Angenommen wird, dass genehmigte Anfragen Bestand für ihren Zeitraum blockieren und mehrere Nutzer denselben Gegenstandstyp anfragen können.
+
+|Wenn eine bereits bearbeitete Ausleihanfrage erneut genehmigt oder abgelehnt werden kann, kann ihr Status überschrieben werden. Dadurch können widersprüchliche Entscheidungen entstehen und nachgelagerte Abläufe, etwa Reservierungen, einen falschen Zustand verwenden.
+|Story „Ausleihanfrage bestätigen oder ablehnen“; Statusübergänge der Ausleihanfrage; Qualitätsmerkmal Zuverlässigkeit
+|mittel
+|hoch
+|hoch
+|Die vorhandenen API-Aktionen setzen den Status direkt; die vorgeschlagene Soll-Regel in docs/design-analysis/24 erlaubt die Entscheidung nur bei Status EINGEREICHT. Angenommen wird, dass bereits bearbeitete Anfragen nicht erneut entschieden werden dürfen und der gespeicherte Status maßgeblich für Folgeprozesse ist.
+
+| Wenn die Rolle eines Ausleihers nicht konsequent geprüft wird, kann er seine eigenen Ausleihanfragen akzeptieren oder Nutzungsbedingungen ändern, mit der Folge, dass Daten für Organisationen oder Verleiher geleakt oder manipuliert werden könnten.
+| #64 Story: Rollenzuweisung, Qualitätsmerkmal: Security
+| Mittel
+| Hoch
+| Hoch
+| Die Wahrscheinlichkeit wird als mittel eingestuft, da eine Rollenüberprüfung bei jedem Vorgang geschehen muss und dies eine große Menge ist. Ist dadurch auch die Wahrscheinlichkeit größer, dass die Rollenüberprüfung bei einer Funktion vergessen wird. Die Auswirkung wird als hoch eingestuft, da Daten manipuliert oder die DSGVO verletzt werden könnte.
+
+| Wenn ein Nutzer die ID in einer URL oder API-Abfrage ändert, kann er auf Daten zugreifen, für die er keine Berechtigung hat, mit der Folge, dass er diese für Organisationen, Verleiher, Ausleiher oder die Betreiber der Software manipulieren oder leaken kann.
+| Alle User Storys,  Qualitätsmerkmal: Security
+| Mittel
+| Hoch
+| Hoch
+| Die Wahrscheinlichkeit wird als mittel eingestuft, da die Annahme, dass man IDs erraten kann, um festzustellen, ob eine Berechtigungsprüfung existiert, nicht belegt ist. Die Auswirkung wird als hoch eingestuft, da man durch einen solchen Fehler Zugriff auf alle Daten hat und diese manipulieren oder leaken könnte.
+|===
+
+=== Risiko A: Zeitliche Überbuchung von Exemplaren
+
+Missbrauchsszenario:: Eine Person könnte durch eine Häufung legitimer Anfragen für überlappende Zeiträume Bestand blockieren. Auch ohne gezielte Absicht kann derselbe Gegenstand mehreren Nutzenden zugesagt werden, wenn die Verfügbarkeitsprüfung den bereits reservierten Bestand nicht berücksichtigt. Das kann zu Absagen und Vertrauensverlust führen. Dieses Szenario setzt voraus, dass die Person Anfragen einreichen kann; es belegt nicht, dass die Anfragefunktion tatsächlich missbraucht wurde.
+
+Testbedingung:: Für denselben Gegenstandstyp werden Anfragen mit überlappenden Zeiträumen genehmigt; die Zahl der gleichzeitig genehmigten oder reservierten Exemplare darf den verfügbaren Bestand nicht überschreiten.
+
+Teststufe:: Integrationstest über API, Anwendungslogik und Datenbank. Die Regel hängt vom Zusammenspiel der Anfrage, der Zeiträume, des verfügbaren Bestands und der Reservierungen ab; ein isolierter Modultest würde nicht nachweisen, dass diese Daten gemeinsam korrekt berücksichtigt und gespeichert werden.
+
+Nachweis:: Geplant für das Sprint Review: Bei einem verfügbaren Exemplar wird eine Anfrage für einen Zeitraum genehmigt. Eine zweite Anfrage für denselben Zeitraum darf nicht ebenfalls Bestand belegen; der gespeicherte Reservierungs- und Anfragestatus wird geprüft. Der Nachweis gilt für die getesteten Zeiträume und Bestandskonstellationen; er beweist keine allgemeine Last- oder Nebenläufigkeitssicherheit.
+
+
+== Testfälle und Teststufen
+_Wie haben Sie für eine fachliche Regel Testfälle abgeleitet, z. B. mit Äquivalenzklassen und Grenzwerten? Was sagt Ihr Integrations- oder Systemtest aus, was die
+Unit-Tests nicht zeigen? Was haben Sie bewusst nicht getestet?_
+
+=== Wie wurden Testfälle abgeleitet?
+* Die Fragen stellen: Wie kann man die Regel einhalten? Wie kann die Regel gebrochen werden?
+* Grenzwerte und Äquivalenzklassen ermitteln: Bsp.: weniger als der Bestand; gleich dem Bestand; mehr als der Bestand
+
+=== Was sagen Integrations- und Systemtest aus?
+* Integrationstest: ein einzelner Nutzungskontext (z.B.: eine Ausleihanfrage einreichen)
+* Systemtest: gesamter Weg einer Nutzung (End-to-End)
+
+=== Was wurde bewusst nicht getestet?
+* Nix, da wir uns erst mal auf größere Risiken beschränkt haben.
+* Zukünftig haben wir nicht vor, Lasten- und Performancetests durchzuführen.
+
+== Testorganisation und Werkzeuge
+_Wer ist in Ihrem Team wofür zuständig? Was verlangt Ihre
+Definition of Done zum Testen? Wie werden die Tests ausgeführt, lokal und in der Pipeline? Wie
+reviewen Sie Testcode, auch von KI erzeugten?_
+
+=== Zuständigkeit
+* Jeder ist für einen Testbereich zuständig.
+
+=== Definition of Done
+* [ ] Alle bestehenden Tests sind grün
+* [ ] Neue Funktionalität ist durch Unit-Tests abgedeckt
+* [ ] Keine bekannten kritischen Fehler sind offen
+
+=== Ausführen von Tests
+* Erstmal alles lokal, damit jedes Teammitglied den Umgang mit Tests lernt.
+* Später sollen Integrationstests automatisiert nach jedem Push stattfinden
+
+=== Reviewing
+* Testcode wird wie Programmcode behandelt, das heißt, er muss von einer anderen Person reviewed werden.
+
+== Austausch
+_Welche mindestens eine offene Frage möchten Sie mit den anderen Teams
+besprechen? Welche Risiken bleiben bestehen, und was wollen Sie in Sprint 6 stabilisieren? Was
+können andere Teams aus Ihrem Vorgehen lernen?_
+
+=== Offene Frage
+* Wie dokumentiert ihr ein Risiko, wenn die Funktion oder der Test noch nicht implementiert ist?
+
+=== Plan für Sprint 6
+* Testing von fachlichen Regeln im Bereich der Ausleihlogik
+
+=== Was könnt ihr von uns lernen?
+* Fangt früher an!
+* Von Anfang an Zuständigkeitsbereiche definieren.

@@ -1,0 +1,298 @@
+@startuml proposed-structure
+' Soll-Struktur für User Story #15 – E-Mail-Verifizierung
+' Zielarchitektur analog zur bereits umgesetzten inventory-App:
+' Controller -> Service -> Domäne / Infrastruktur
+' Nicht implementierte Bausteine sind ausdrücklich als geplant markiert.
+
+title Soll-Struktur: Verifizierung eines Nutzers (#15)
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam shadowing false
+skinparam noteBackgroundColor #FFF9C4
+skinparam noteBorderColor #F9A825
+hide empty members
+hide circle
+left to right direction
+
+legend top left
+  | Farbe | Bereich / Schicht | Aufgabe |
+  |<#FFE0B2>| Frontend | React-Seiten und Nutzerinteraktion |
+  |<#BBDEFB>| Controller | HTTP / JSON, Serializer und Antwortabbildung |
+  |<#C8E6C9>| Service | Verifizierungsablauf koordinieren |
+  |<#FFF59D>| Domäne | Fachliche Regeln und Zustandsübergänge |
+  |<#E1BEE7>| Infrastruktur | Django-Modelle, MariaDB und externe Dienste |
+  |<#F5F5F5>| Außerhalb #15 | Vorgelagerte Registrierung aus Story #14 |
+endlegend
+
+package "Frontend (React)" as FRONTEND {
+  class "Verifizierungsseite" as UI <<React-Komponente>> #FFE0B2 {
+    Token aus dem Verifizierungslink übernehmen
+    Bestätigung absenden
+    Erfolg / Fehler anzeigen
+    Erneute Verifizierung anfordern
+  }
+}
+
+package "Backend (Django) – users/" as USERS {
+
+  package "controller/" as CONTROLLER {
+    class "VerifizierungView" as VIEW <<views.py, geplant>> #BBDEFB {
+      POST (Vorschlag) /api/users/verifizierung/bestaetigen/
+      POST (Vorschlag) /api/users/verifizierung/erneut-anfordern/
+      --
+      bestaetigen(request)
+      erneut_anfordern(request)
+      HTTP-Antworten abbilden
+    }
+
+    class "VerifizierungsSerializer" as SER <<serializers.py, geplant>> #BBDEFB {
+      bestaetigen:
+        token (Pflichtfeld)
+      erneut_anfordern:
+        email (Pflichtfeld, E-Mail-Format)
+      --
+      Technische Eingabeprüfung
+      Keine fachlichen Verifizierungsregeln
+    }
+
+    class "NutzerAdmin" as ADMIN <<admin.py, geplant>> #BBDEFB {
+      Verifizierungsdatum anzeigen
+      verifiziert_am schreibgeschützt
+      Zugriff nur für berechtigte Admins
+    }
+  }
+
+  package "service/" as SERVICE_LAYER {
+    class "verifizierung.py" as VERIF_SERVICE <<Anwendungsablauf, geplant>> #C8E6C9 {
+      verifizierungslink_senden(nutzer_id)
+      verifizierung_bestaetigen(token)
+      verifizierung_erneut_anfordern(email)
+      verifizierungsdatum_lesen(nutzer_id)
+      --
+      Token erzeugen und Hash bilden
+      alte Links invalidieren
+      Nutzerstatus und Token gemeinsam ändern
+      E-Mail-Versand auslösen
+    }
+
+    class "registrierung.py" as REG_SERVICE <<Story #14, vorgelagert>> #F5F5F5 {
+      registrieren(daten)
+      --
+      Nutzerkonto anlegen
+      verifizierungslink_senden(nutzer_id) aufrufen
+    }
+  }
+
+  package "domaene/" as DOMAIN {
+    class "regeln.py" as RULES <<Fachliche Regeln, geplant>> #FFF59D {
+      pruefe_verifizierungsanfrage(kontostatus)
+      pruefe_token_einloesung(
+        kontostatus, token_typ, gueltig_bis,
+        verwendet_am, invalidiert_am, jetzt
+      )
+      --
+      Nur ausstehende Konten verifizieren
+      Token muss gültig und unbenutzt sein
+      Bereits aktive Konten nicht erneut aktivieren
+    }
+
+    class "RegelVerstoss" as RULE_ERROR <<Fehler, geplant>> #FFF59D {
+      fachlicher Fehler
+      keine technischen Details an den Client
+    }
+  }
+
+  package "infrastruktur/" as INFRA {
+    class "Nutzer" as USER <<bestehendes Django-Modell>> #E1BEE7 {
+      organisation : ForeignKey
+      vollstaendiger_name : String
+      email : EmailField (unique)
+      passwort_hash : String
+      telefonnummer : String [optional]
+      benutzerrolle : BenutzerRolle
+      kontostatus : Kontostatus
+      verifiziert_am : DateTime [neu]
+      erstellt_am : DateTime
+      aktualisiert_am : DateTime
+    }
+
+    enum Kontostatus {
+      VERIFIZIERUNG_AUSSTEHEND
+      AKTIV
+      GESPERRT
+      GELOESCHT
+    }
+
+    enum BenutzerRolle {
+      ADMIN
+      VERLEIHER
+      AUSLEIHER
+    }
+
+    class "AuthToken" as TOKEN <<gemeinsames Modell, geplant>> #E1BEE7 {
+      nutzer : ForeignKey (Nutzer)
+      token_typ : Tokentyp
+      token_hash : String (unique)
+      gueltig_bis : DateTime
+      verwendet_am : DateTime [optional]
+      invalidiert_am : DateTime [optional, neu]
+      erstellt_am : DateTime
+    }
+
+    enum Tokentyp {
+      email_verifizierung
+      passwort_zuruecksetzen
+    }
+
+    class "Django-Mail-Adapter" as MAIL <<SMTP-Adapter, geplant>> #E1BEE7 {
+      bestaetigungs_email_senden(email, link)
+      Versand über SMTP mit TLS
+    }
+
+  }
+}
+
+' Organisationsmodell gehört zur organisations-App, nicht zu users/.
+' Die Einordnung unter infrastruktur/ zeigt die angestrebte spätere Schichtung.
+package "Backend (Django) – organisations/" as ORGANISATIONS {
+  package "infrastruktur/ (Zielstruktur)" {
+    class "Organisation" as ORG <<bestehendes Modell, Zielpfad geplant>> #E1BEE7 {
+      name
+      organisationstyp
+    }
+  }
+}
+
+class "MariaDB" as DB <<Datenbank>> #E1BEE7
+interface "Externer Transaktions-Mail-Dienst\n(SMTP / TLS, ADR-007)" as SMTP <<externer Dienst>> #E1BEE7
+
+' --- Frontend -> Controller ---
+UI ..> VIEW : HTTP-Anfragen
+VIEW ..> SER : Eingabe prüfen / Daten abbilden
+VIEW ..> VERIF_SERVICE : Anwendungsfälle aufrufen
+ADMIN ..> VERIF_SERVICE : Verifizierungsdatum lesen
+
+' --- vorgelagerte Registrierung (#14) ---
+REG_SERVICE ..> USER : Nutzerkonto anlegen
+REG_SERVICE ..> VERIF_SERVICE : nach erfolgreicher Registrierung\nInitialversand auslösen
+
+' --- Service -> Domäne / Infrastruktur ---
+VERIF_SERVICE ..> RULES : fachliche Regeln prüfen
+RULES ..> RULE_ERROR : wirft bei Verstoß
+VERIF_SERVICE ..> USER : Nutzer lesen / aktualisieren
+VERIF_SERVICE ..> TOKEN : Token speichern / prüfen / invalidieren
+VERIF_SERVICE ..> MAIL : Bestätigungs-E-Mail versenden
+MAIL ..> SMTP : SMTP / TLS
+
+' --- Persistenzbeziehungen ---
+USER "0..*" -- "1" ORG : gehört zu
+USER "1" -- "0..*" TOKEN : erhält Tokens
+USER ..> DB : lesen / speichern
+TOKEN ..> DB : lesen / speichern
+ORG ..> DB : lesen
+
+note right of VERIF_SERVICE
+  **Ablaufverantwortung:**
+  - Erstversand nach erfolgreicher Registrierung (#14)
+  - Wiederholte Anforderung eines neuen Links
+  - Prüfung des Token-Hashes und Token-Typs
+  - Ablauf, Verwendung und Invalidierung berücksichtigen
+  - Nutzerstatus und Verifizierungsdatum atomar ändern
+
+  Die Service-Schicht ist der einzige Eingang
+  für die Verifizierungsabläufe. Sie greift auf
+  die Infrastrukturmodelle zu und fragt die
+  Domäne nach fachlichen Entscheidungen.
+end note
+
+note right of TOKEN
+  Das generische AuthToken-Modell ist bereits
+  im Soll-Entwurf zu Story #17 vorgesehen und
+  soll für die E-Mail-Verifizierung mitgenutzt
+  werden.
+
+  Für #15 wird invalidiert_am ergänzt, damit
+  ein erneut angeforderter Link den vorherigen
+  Link eindeutig ungültig macht.
+
+  Gespeichert wird nur der Token-Hash;
+  der Klartext-Token steht ausschließlich im
+  versendeten Link.
+end note
+
+note bottom of USER
+  Bestehende Felder und Kontostatuswerte aus
+  users.models.Nutzer werden übernommen.
+
+  Neu geplant: verifiziert_am.
+  VERIFIZIERUNG_AUSSTEHEND bedeutet nur
+  eingeschränkte Nutzung; AKTIV schaltet die
+  vollständige Nutzung frei. Die konkreten
+  Einschränkungen werden durch die übrigen
+  geschützten Anwendungsfälle geprüft.
+end note
+
+note bottom of ORG
+  Bestehendes Modell aus organisations/models.py.
+  Die Verlagerung nach organisations/infrastruktur/
+  ist Teil der späteren Schichtungsangleichung.
+
+  **Teamentscheidung für die Demo:**
+  Es wird keine Organisationsregistrierung
+  modelliert. Eine bereits vorhandene,
+  vorkonfigurierte Organisation wird bei der
+  Registrierung zugeordnet.
+
+  Rollenzuordnung und Organisationszuordnung
+  gehören zum vorgelagerten Registrierungsablauf
+  (#14), nicht zur Verifizierung (#15).
+end note
+
+note left of SER
+  Der Serializer prüft nur technische Formate
+  (z. B. vorhandenes Token bzw. gültige E-Mail).
+  Ablauf, Token-Verwendung, Kontostatus und
+  Aktivierung sind fachliche Entscheidungen
+  und liegen in Service / Domäne.
+end note
+
+note bottom of ADMIN
+  Das gespeicherte Verifizierungsdatum ist für
+  berechtigte Admins nur lesbar. Die Admin-
+  Oberfläche verwendet ebenfalls den Service
+  und greift nicht direkt auf Modelle zu.
+end note
+
+note bottom of VIEW
+  Die Controller-, Service- und Infrastruktur-
+  Unterstruktur ist für users noch anzulegen.
+  Sie folgt dem bereits umgesetzten Muster
+  aus inventory/: controller/, service/,
+  domaene/ und infrastruktur/.
+
+  users/models.py bleibt als Django-Einstieg
+  bestehen und leitet auf das Modell in
+  users/infrastruktur/models.py weiter.
+  users/admin.py bleibt entsprechend der
+  Django-Einstieg und leitet auf
+  users/controller/admin.py weiter.
+
+  Die vorgeschlagenen Verifizierungsrouten
+  müssen in users/urls.py und config/urls.py
+  registriert werden.
+end note
+
+note top of VIEW
+  **Abstimmungsbedarf zwischen #14 und #15:**
+  #14 verlangt bei bereits registrierter E-Mail
+  eine Fehlermeldung. #15 verlangt gleichzeitig,
+  dass Registrierungs- und Verifizierungsmeldungen
+  keine Rückschlüsse auf bestehende Konten erlauben.
+  Die Rückmeldung muss vor Umsetzung vereinheitlicht
+  werden.
+end note
+
+@enduml

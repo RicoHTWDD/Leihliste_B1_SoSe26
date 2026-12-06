@@ -1,0 +1,217 @@
+@startuml proposed-flow
+' Soll-Ablauf für User Story #15 – E-Mail-Verifizierung
+' Zielstruktur im Backend: Controller -> Service -> Domäne / Infrastruktur
+' Die Registrierung aus #14 erscheint nur als vorgelagerter Auslöser.
+
+title Soll-Ablauf: Verifizierung eines Nutzers (#15)
+
+scale 0.82
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam shadowing false
+skinparam noteBackgroundColor #FFF9C4
+skinparam noteBorderColor #F9A825
+
+autonumber 1
+actor "Nutzer:in" as N
+actor "Berechtigte:r Admin" as A
+participant "Registrierungsseite /\nVerifizierungsseite\nFrontend (React)" as FE #FFE0B2
+
+box "Controller (users/controller/)" #E3F2FD
+  participant "RegistrierungsView\n(Story #14, vorgelagert)" as REG_VIEW #F5F5F5
+  participant "VerifizierungView" as VIEW #BBDEFB
+  participant "VerifizierungsSerializer" as SER #BBDEFB
+  participant "NutzerAdmin" as ADMIN #BBDEFB
+end box
+
+box "Service (users/service/)" #E8F5E9
+  participant "registrierung.py\n(Story #14)" as REG_SERVICE #F5F5F5
+  participant "verifizierung.py" as SERVICE #C8E6C9
+end box
+
+box "Domäne (users/domaene/)" #FFFDE7
+  participant "regeln.py" as RULES #FFF59D
+end box
+
+box "Infrastruktur (users/infrastruktur/)" #F3E5F5
+  participant "Nutzer / AuthToken\n(Django-Modelle)" as MODEL #E1BEE7
+  participant "Django-Mail-Adapter" as MAIL #E1BEE7
+end box
+
+database "MariaDB" as DB #E1BEE7
+participant "Externer SMTP-Dienst\n(TLS, ADR-007)" as SMTP #E1BEE7
+
+legend bottom
+  | Farbe | Schicht / Bereich |
+  |<#FFE0B2>| Frontend |
+  |<#BBDEFB>| Controller |
+  |<#C8E6C9>| Service |
+  |<#FFF59D>| Domäne |
+  |<#E1BEE7>| Infrastruktur |
+  |<#F5F5F5>| Vorgelagerte Registrierung aus #14 |
+endlegend
+
+note over REG_VIEW,REG_SERVICE
+  Die Registrierung gehört zu Story #14 und wird hier nur als
+  Auslöser für den automatischen Erstversand dargestellt.
+  Der eigentliche Registrierungsablauf ist nicht Bestandteil
+  dieses Diagramms.
+end note
+
+== 1. Automatischer Versand nach erfolgreicher Registrierung (#14) ==
+N -> FE : Registrierungsformular absenden
+FE -> REG_VIEW : Registrierungsanfrage\n(Story #14, außerhalb des Scopes)
+REG_VIEW -> REG_SERVICE : registrieren(daten)
+REG_SERVICE -> MODEL : Nutzerkonto anlegen\n(kontostatus = VERIFIZIERUNG_AUSSTEHEND)
+MODEL -> DB : INSERT Nutzer
+DB --> MODEL : Nutzer gespeichert
+MODEL --> REG_SERVICE : Nutzer mit nutzer.id
+
+REG_SERVICE -> SERVICE : verifizierungslink_senden(nutzer.id)
+SERVICE -> RULES : pruefe_verifizierungsanfrage(kontostatus)
+RULES --> SERVICE : Verifizierung darf angefordert werden
+SERVICE -> SERVICE : Kryptografisch zufälligen Token erzeugen\nund Hash für Speicherung bilden
+SERVICE -> MODEL : AuthToken anlegen\n(token_typ = email_verifizierung,\ntoken_hash, gueltig_bis, erstellt_am)
+MODEL -> DB : INSERT AuthToken
+DB --> MODEL : Token gespeichert
+MODEL --> SERVICE : AuthToken gespeichert
+SERVICE -> MAIL : bestaetigungs_email_senden(\nnutzer.email, Link mit Klartext-Token)
+MAIL -> SMTP : E-Mail über SMTP / TLS versenden
+SMTP --> MAIL : Versand angenommen
+MAIL --> SERVICE : Versand erfolgreich
+SERVICE --> REG_SERVICE : Initialversand abgeschlossen
+REG_SERVICE --> REG_VIEW : Registrierung erfolgreich
+REG_VIEW --> FE : 201 Created / Erfolg
+FE --> N : Konto erstellt; Bestätigungs-E-Mail prüfen
+
+note right of MODEL
+  Der Nutzer gehört bereits einer Organisation an.
+  Für die Demo wird eine vorhandene, vorkonfigurierte
+  Organisation verwendet. Organisationsregistrierung
+  ist nicht Teil von #15. Die Rollenzuordnung (Ausleiher
+  über die Website, Verleiher im Einladungskontext) und
+  die Organisationszuordnung liegen vorgelagert bei #14.
+end note
+
+== 2. Verifizierungslink öffnen und Konto aktivieren ==
+N -> FE : Verifizierungslink aus der E-Mail öffnen
+FE -> VIEW : POST (Vorschlag) /api/users/verifizierung/bestaetigen/\n{token}
+VIEW -> SER : Eingabe prüfen (Token vorhanden)
+SER --> VIEW : technisch gültige Eingabe
+VIEW -> SERVICE : verifizierung_bestaetigen(token)
+SERVICE -> SERVICE : Token-Hash bilden
+SERVICE -> MODEL : AuthToken anhand token_hash laden
+MODEL -> DB : SELECT AuthToken + verknüpften Nutzer
+DB --> MODEL : Token-Datensatz / kein Treffer
+MODEL --> SERVICE : Token und Nutzer (falls vorhanden)
+
+alt Kein passender Token gefunden
+  SERVICE --> VIEW : generischer Verifizierungsfehler
+  VIEW --> FE : 400 Bad Request\n"Der Link ist ungültig oder abgelaufen."
+  FE --> N : Fehlermeldung anzeigen\nund erneute Anforderung anbieten
+else Token-Datensatz gefunden
+  SERVICE -> RULES : pruefe_token_einloesung(\nkontostatus, token_typ, gueltig_bis, verwendet_am,\ninvalidiert_am, jetzt)
+  alt Token ist abgelaufen, verwendet, invalidiert\noder Konto ist bereits aktiv
+    RULES --> SERVICE : RegelVerstoss
+    SERVICE --> VIEW : generischer Verifizierungsfehler
+    VIEW --> FE : 400 Bad Request\n"Der Link ist ungültig oder abgelaufen."
+    FE --> N : Fehlermeldung anzeigen\nund erneute Anforderung anbieten
+  else Token ist gültig und Konto wartet auf Verifizierung
+    RULES --> SERVICE : Verifizierung ist zulässig
+    group Eine Datenbanktransaktion
+      SERVICE -> MODEL : Nutzer.kontostatus = AKTIV\nNutzer.verifiziert_am = jetzt
+      SERVICE -> MODEL : AuthToken.verwendet_am = jetzt
+      MODEL -> DB : UPDATE Nutzer und AuthToken
+      DB --> MODEL : Änderungen committed
+      MODEL --> SERVICE : Aktivierung gespeichert
+    end
+    SERVICE --> VIEW : Verifizierung erfolgreich
+    VIEW --> FE : 200 OK / Erfolg
+    FE --> N : E-Mail bestätigt; Konto vollständig aktiviert
+  end
+end
+
+note over FE,VIEW
+  Die Verifizierungs-URL öffnet die React-Seite. Diese
+  übermittelt den Token anschließend per POST an den
+  Controller; der GET-Aufruf selbst ändert keinen Zustand.
+  Die konkreten Routen sind Vorschläge, da users/urls.py
+  und die User-Endpunkte im aktuellen Code noch fehlen.
+end note
+
+== 3. Erneuten Verifizierungslink anfordern ==
+opt Link ist abgelaufen oder E-Mail ist nicht angekommen
+  N -> FE : Erneute Verifizierung anfordern\nund E-Mail-Adresse eingeben
+  FE -> VIEW : POST (Vorschlag) /api/users/verifizierung/erneut-anfordern/\n{email}
+  VIEW -> SER : E-Mail-Adresse technisch prüfen
+  SER --> VIEW : gültige E-Mail-Adresse
+  VIEW -> SERVICE : verifizierung_erneut_anfordern(email)
+  SERVICE -> MODEL : Nutzer anhand eindeutiger E-Mail laden
+  MODEL -> DB : SELECT Nutzer WHERE email = ...
+  DB --> MODEL : Nutzer / kein Treffer
+  MODEL --> SERVICE : Suchergebnis
+
+  alt Nutzer unbekannt oder Konto bereits AKTIV
+    SERVICE -> SERVICE : Keine E-Mail versenden\nund Kontostatus nicht offenlegen
+  else Nutzerstatus = VERIFIZIERUNG_AUSSTEHEND
+    SERVICE -> RULES : pruefe_verifizierungsanfrage(kontostatus)
+    RULES --> SERVICE : Erneute Anforderung zulässig
+    SERVICE -> SERVICE : Neuen Token erzeugen\nund Hash bilden
+    SERVICE -> MODEL : Alte aktive email_verifizierung-Tokens\nmit invalidiert_am = jetzt ungültig machen
+    SERVICE -> MODEL : Neuen AuthToken mit token_hash\nund neuer gueltig_bis-Zeit speichern
+    MODEL -> DB : UPDATE alte Tokens / INSERT neuer Token
+    DB --> MODEL : Änderungen gespeichert
+    SERVICE -> MAIL : bestaetigungs_email_senden(\nnutzer.email, Link mit neuem Klartext-Token)
+    MAIL -> SMTP : E-Mail über SMTP / TLS versenden
+    SMTP --> MAIL : Versand angenommen
+    MAIL --> SERVICE : Versand erfolgreich
+  end
+
+  SERVICE --> VIEW : neutrale Bestätigung\n(unabhängig davon, ob ein Konto existiert)
+  VIEW --> FE : 200 OK\n"Wenn eine Verifizierung aussteht, erhältst du eine E-Mail."
+  FE --> N : Neutrale Bestätigung anzeigen
+end
+
+== 4. Verifizierungsdatum für berechtigte Admins anzeigen ==
+opt Admin öffnet ein Nutzerkonto
+  A -> ADMIN : Nutzerkonto öffnen
+  ADMIN -> SERVICE : verifizierungsdatum_lesen(nutzer.id)
+  SERVICE -> MODEL : verifiziert_am lesen
+  MODEL -> DB : SELECT verifiziert_am FROM Nutzer
+  DB --> MODEL : Verifizierungsdatum
+  MODEL --> SERVICE : verifiziert_am
+  SERVICE --> ADMIN : Verifizierungsdatum
+  ADMIN --> A : Datum schreibgeschützt anzeigen
+end
+
+note right of RULES
+  **Fachliche Regeln:**
+  - Nur VERIFIZIERUNG_AUSSTEHEND kann aktiviert werden.
+  - Token-Typ muss email_verifizierung sein.
+  - gueltig_bis muss in der Zukunft liegen.
+  - verwendet_am und invalidiert_am müssen leer sein.
+  - Nach erfolgreicher Aktivierung ist erneute
+    Verifizierung nicht mehr möglich.
+end note
+
+note right of SERVICE
+  Die Service-Schicht koordiniert den Ablauf und greift
+  auf Infrastrukturmodelle zu. Die Domäne entscheidet
+  ausschließlich über fachliche Zulässigkeit und kennt
+  weder HTTP noch Datenbank oder SMTP.
+
+  Token-Laufzeit wird konfiguriert; die konkrete Dauer
+  ist in User Story #15 nicht festgelegt.
+end note
+
+note right of VIEW
+  **Abstimmungsbedarf #14 / #15:**
+  #14 verlangt eine Fehlermeldung bei bereits registrierter
+  E-Mail-Adresse. #15 fordert, dass Rückmeldungen keine
+  Rückschlüsse auf vorhandene Konten zulassen. Die genaue
+  Meldung bei doppelter Registrierung ist noch abzustimmen.
+end note
+
+@enduml

@@ -165,25 +165,13 @@ E2E-Tests simulieren echte Nutzerinteraktionen durch die gesamte Anwendung.
 |===
 | Werkzeug | Zweck | Dokumentation
 
-| [z. B. JUnit 5]
+| Pytest
 | Unit- und Integrationstests (Backend)
-| https://junit.org/junit5/
+| https://docs.pytest.org/en/stable/
 
-| [z. B. Mockito]
+| unittest.mock
 | Mocking von Abhängigkeiten in Unit-Tests
-| https://site.mockito.org/
-
-| [z. B. Testcontainers]
-| Datenbankintegrationstests mit echtem Container
-| https://testcontainers.com/
-
-| [z. B. Cypress]
-| End-to-End-Tests im Browser
-| https://www.cypress.io/
-
-| [z. B. JaCoCo]
-| Messung der Testabdeckung
-| https://www.jacoco.org/
+| https://docs.python.org/3/library/unittest.mock-examples.html
 |===
 
 == Testabdeckung
@@ -195,20 +183,20 @@ _Definiert die angestrebten Mindestwerte für die Testabdeckung._
 | Schicht | Zielwert | Bemerkung
 
 | Service-Schicht
-| [z. B. ≥ 80 %]
-| Geschäftslogik hat höchste Priorität
+| ≥ 90 %
+| Geschäftslogik und Autorisierungsprüfungen haben höchste Priorität. Insbesondere Rollenprüfungen, Kontostatus, Organisationszugehörigkeiten und objektbezogene Berechtigungen müssen umfassend getestet werden.
 
 | Persistenz-Schicht
-| [z. B. ≥ 60 %]
-| Grundlegende CRUD-Operationen abgedeckt
+| ≥ 70 %
+| Sicherstellung, dass Daten korrekt gespeichert und unberechtigte Änderungen verhindert werden.
 
 | Controller / API
-| [z. B. ≥ 70 %]
-| Wichtigste Endpunkte per Integrationstest abgedeckt
+| ≥ 85 %
+| Wichtigste API-Endpunkte müssen durch Integrationstests abgedeckt werden. Insbesondere Prüfung unberechtigter Zugriffe, manipulierter Objekt-IDs und fehlender Berechtigungen.
 
 | Frontend-Komponenten
-| [z. B. ≥ 50 %]
-| Fokus auf wiederverwendbare Kernkomponenten
+| ≥ 60 %
+| Fokus auf sicherheitsrelevante Komponenten wie rollenabhängige Ansichten, gesperrte Nutzerkonten und die Darstellung von Zugriffsfehlern.
 |===
 
 NOTE: Abdeckung ist kein Selbstzweck. 80 % sinnlose Tests sind schlechter als 60 % gut durchdachte Tests. Qualität der Tests ist wichtiger als der Prozentwert.
@@ -247,13 +235,13 @@ Folgende Testkriterien sind Teil unserer Definition of Done:
 | Aspekt | Beschreibung
 
 | Wo werden Bugs erfasst?
-| [z. B. Als Issue mit Label "Bug" in GitHub Issues]
+| Als Issue mit Label "Bug" in GitHub Issues
 
 | Priorisierung
-| [z. B. kritische Bugs werden sofort im laufenden Sprint behoben; andere ins Backlog]
+| kritische Bugs werden sofort im laufenden Sprint behoben; andere ins Backlog
 
 | Reproduzierbarkeit
-| [z. B. Jeder Bug-Report enthält Schritte zur Reproduktion, erwartetes und tatsächliches Verhalten]
+| Jeder Bug-Report enthält Schritte zur Reproduktion, erwartetes und tatsächliches Verhalten
 |===
 
 _Dieses Testkonzept wird bei Bedarf aktualisiert — insbesondere wenn neue Testarten eingeführt,

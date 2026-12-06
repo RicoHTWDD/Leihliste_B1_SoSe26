@@ -1,0 +1,45 @@
+== Produktrisiken und Testschwerpunkte
+
+[cols="3,2,1,1,1,3",options="header"]
+|===
+|Produktrisiko |Betroffen |Wahrscheinlichkeit |Auswirkung |Risikostufe |Begründung und Annahmen
+
+|Wenn mehrere Ausleihanfragen für denselben Gegenstandstyp überlappende Zeiträume betreffen, kann mehr Bestand genehmigt oder reserviert werden, als physische Exemplare verfügbar sind. Dadurch können zugesagte Ausleihen nicht erfüllt werden.
+|Story „Ausleihanfrage stellen“ und Genehmigungsablauf; logisches Modell AUSLEIHANFRAGE/RESERVIERUNG; Qualitätsmerkmal funktionale Eignung
+|mittel
+|hoch
+|hoch
+|Die Anfrage speichert Gegenstandstyp und Zeitraum; die Reservierung konkreter Exemplare muss diese Informationen mit dem verfügbaren Bestand abgleichen. Angenommen wird, dass genehmigte Anfragen Bestand für ihren Zeitraum blockieren und mehrere Nutzer denselben Gegenstandstyp anfragen können.
+|===
+
+=== Risiko A: Zeitliche Überbuchung von Exemplaren
+
+Missbrauchsszenario:: Eine Person könnte durch eine Häufung legitimer Anfragen für überlappende Zeiträume Bestand blockieren. Auch ohne gezielte Absicht kann derselbe Gegenstand mehreren Nutzenden zugesagt werden, wenn die Verfügbarkeitsprüfung den bereits reservierten Bestand nicht berücksichtigt. Das kann zu Absagen und Vertrauensverlust führen. Dieses Szenario setzt voraus, dass die Person Anfragen einreichen kann; es belegt nicht, dass die Anfragefunktion tatsächlich missbraucht wurde.
+
+Testbedingung:: Für denselben Gegenstandstyp werden Anfragen mit überlappenden Zeiträumen genehmigt; die Zahl der gleichzeitig genehmigten oder reservierten Exemplare darf den verfügbaren Bestand nicht überschreiten.
+
+Teststufe:: Integrationstest über API, Anwendungslogik und Datenbank. Die Regel hängt vom Zusammenspiel der Anfrage, der Zeiträume, des verfügbaren Bestands und der Reservierungen ab; ein isolierter Modultest würde nicht nachweisen, dass diese Daten gemeinsam korrekt berücksichtigt und gespeichert werden.
+
+Nachweis:: Geplant für das Sprint Review: Bei einem verfügbaren Exemplar wird eine Anfrage für einen Zeitraum genehmigt. Eine zweite Anfrage für denselben Zeitraum darf nicht ebenfalls Bestand belegen; der gespeicherte Reservierungs- und Anfragestatus wird geprüft. Der Nachweis gilt für die getesteten Zeiträume und Bestandskonstellationen; er beweist keine allgemeine Last- oder Nebenläufigkeitssicherheit.
+
+[cols="3,2,1,1,1,3",options="header"]
+|===
+|Produktrisiko |Betroffen |Wahrscheinlichkeit |Auswirkung |Risikostufe |Begründung und Annahmen
+
+|Wenn eine bereits bearbeitete Ausleihanfrage erneut genehmigt oder abgelehnt werden kann, kann ihr Status überschrieben werden. Dadurch können widersprüchliche Entscheidungen entstehen und nachgelagerte Abläufe, etwa Reservierungen, einen falschen Zustand verwenden.
+|Story „Ausleihanfrage bestätigen oder ablehnen“; Statusübergänge der Ausleihanfrage; Qualitätsmerkmal Zuverlässigkeit
+|mittel
+|hoch
+|hoch
+|Die vorhandenen API-Aktionen setzen den Status direkt; die vorgeschlagene Soll-Regel in docs/design-analysis/24 erlaubt die Entscheidung nur bei Status EINGEREICHT. Angenommen wird, dass bereits bearbeitete Anfragen nicht erneut entschieden werden dürfen und der gespeicherte Status maßgeblich für Folgeprozesse ist.
+|===
+
+=== Risiko B: Unzulässiger Statuswechsel
+
+Missbrauchsszenario:: Eine Person, die die Entscheidungsfunktion aufrufen kann, könnte eine bereits bearbeitete Anfrage erneut entscheiden und so deren Status nachträglich überschreiben. Das könnte widersprüchliche Entscheidungen oder fehlerhafte Reservierungen und Benachrichtigungen verursachen. Voraussetzung ist der Zugriff auf die Entscheidungsfunktion; aus diesem Risiko allein folgt nicht, dass beliebige oder nicht angemeldete Dritte darauf zugreifen können.
+
+Testbedingung:: Eine Ausleihanfrage, deren Status nicht mehr EINGEREICHT ist, wird erneut genehmigt oder abgelehnt – über die API sowie über die Admin-Aktion.
+
+Teststufe:: Integrationstest für die API einschließlich Datenbank; die Admin-Aktion wird ebenfalls geprüft. So wird sichtbar, ob die erlaubte Statusregel an den unterschiedlichen Einstiegspunkten eingehalten wird und ob ein abgewiesener Wechsel den gespeicherten Zustand unverändert lässt.
+
+Nachweis:: Geplant für das Sprint Review: Die API weist den unzulässigen Wechsel mit 409 Conflict zurück und der gespeicherte Status bleibt unverändert. Die Admin-Aktion überspringt die Anfrage und meldet sie als übersprungen. Der Nachweis gilt für die getesteten Einstiegspunkte und Statuskombinationen; er beweist nicht, dass alle denkbaren gleichzeitigen Anfragen korrekt behandelt werden.

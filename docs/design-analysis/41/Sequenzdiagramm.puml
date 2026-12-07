@@ -1,0 +1,27 @@
+@startuml
+actor Nina
+participant UI
+participant Auth
+participant "AusleihhistorieService" as Service
+database DB
+
+Nina -> UI : Ausleihhistorie öffnen
+UI -> Auth : angemeldet?
+Auth --> UI : nutzerId
+
+UI -> Service : getAktuelle(nutzerId)
+Service -> DB : Ausleihen des Nutzers,\nRückgabedatum leer,\nsortiert nach Enddatum ASC
+DB --> Service : Liste
+Service --> UI : aktuelle Ausleihen
+
+UI -> Service : getVergangene(nutzerId)
+Service -> DB : Ausleihen des Nutzers,\nRückgabedatum gesetzt,\nsortiert nach Rückgabedatum DESC
+DB --> Service : Liste
+Service --> UI : vergangene Ausleihen
+
+alt Liste leer
+  UI --> Nina : Hinweis im jeweiligen Bereich
+else Liste gefüllt
+  UI --> Nina : Ausleihen im jeweiligen Bereich
+end
+@enduml

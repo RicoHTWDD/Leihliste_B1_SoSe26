@@ -1,0 +1,43 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+class Nutzer {
+  - id : int
+  - name : String
+}
+
+class Gegenstand {
+  - id : int
+  - bezeichnung : String
+}
+
+class Ausleihe {
+  - id : int
+  - ausleihdatum : Date
+  - geplantesEnddatum : Date
+  - rueckgabedatum : Date [0..1]
+  - status : Ausleihstatus
+}
+
+enum Ausleihstatus {
+  AKTIV
+  UEBERFAELLIG
+  ZURUECKGEGEBEN
+}
+
+class Zustandsprotokoll {
+  - zustandVorAusleihe : String [0..1]
+  - zustandNachRueckgabe : String [0..1]
+}
+
+class AusleihhistorieService {
+  + getAktuelle(nutzerId : int) : List<Ausleihe>
+  + getVergangene(nutzerId : int) : List<Ausleihe>
+}
+
+Nutzer "1" -- "0..*" Ausleihe : tätigt >
+Ausleihe "0..*" -- "1" Gegenstand : betrifft >
+Ausleihe --> Ausleihstatus
+Ausleihe "1" *-- "0..1" Zustandsprotokoll
+AusleihhistorieService ..> Ausleihe : liest
+@enduml

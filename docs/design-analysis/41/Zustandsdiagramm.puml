@@ -1,0 +1,7 @@
+@startuml
+[*] --> Aktiv : Ausleihe beginnt
+Aktiv --> Ueberfaellig : Enddatum überschritten
+Aktiv --> Zurueckgegeben : Rückgabe erfasst
+Ueberfaellig --> Zurueckgegeben : Rückgabe erfasst
+Zurueckgegeben --> [*]
+@enduml

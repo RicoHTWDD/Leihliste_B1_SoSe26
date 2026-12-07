@@ -69,6 +69,7 @@ Unit-Tests nicht zeigen? Was haben Sie bewusst nicht getestet?_
 === Was wurde bewusst nicht getestet?
 * Nix, da wir uns erst mal auf größere Risiken beschränkt haben.
 * Zukünftig haben wir nicht vor, Lasten- und Performancetests durchzuführen.
+* Wir beschränken uns auf das Backend.
 
 == Testorganisation und Werkzeuge
 _Wer ist in Ihrem Team wofür zuständig? Was verlangt Ihre

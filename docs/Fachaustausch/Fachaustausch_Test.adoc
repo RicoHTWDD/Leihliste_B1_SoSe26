@@ -96,7 +96,9 @@ besprechen? Welche Risiken bleiben bestehen, und was wollen Sie in Sprint 6 stab
 können andere Teams aus Ihrem Vorgehen lernen?_
 
 === Offene Frage
+* Wie habt ihr realistisch die Produktrisiken und die Auftrittswahrscheinlichkeit eingeschätzt?
 * Wie dokumentiert ihr ein Risiko, wenn die Funktion oder der Test noch nicht implementiert ist?
+* Wie wählt ihr die Teststufe: Was muss ein Integrationstest zeigen, das ein Modultest nicht abdecken kann?
 
 === Plan für Sprint 6
 * Testing von fachlichen Regeln im Bereich der Ausleihlogik

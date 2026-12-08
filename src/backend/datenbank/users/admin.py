@@ -1,4 +1,7 @@
-from django.contrib import admin
-from .models import Nutzer
+"""
+Weiterleitung – bitte hier KEINE Admin-Klassen schreiben.
 
-admin.site.register(Nutzer)
+Django lädt die Admin-Registrierung immer aus `users/admin.py`.
+Die echten Admin-Klassen liegen in der Schicht Controller: `controller/admin.py`.
+"""
+from .controller import admin  # noqa: F401

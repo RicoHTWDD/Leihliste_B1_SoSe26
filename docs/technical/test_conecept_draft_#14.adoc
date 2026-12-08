@@ -1,0 +1,242 @@
+= Testkonzept #14 – Registrierung eines Nutzers: Leitfrage
+:toc:
+
+_Leitfrage: Welches Fehlverhalten der Registrierung hätte die schwersten Folgen – und was testen wir deshalb zuerst, wie gründlich und auf welcher Teststufe?_
+
+== Grundlage
+
+* User Story #14 „Registrierung eines Nutzers“ mit allen Akzeptanzkriterien
+
+* Ausleiher gehören *keiner* Organisation an. Nur Verleiher gehören zu einer Organisation und registrieren sich über einen Einladungslink.
+* Nach der Registrierung lautet der Kontostatus „Verifizierung ausstehend“. Nina bekommt eine E-Mail mit Verifizierungslink (#15) und kann bis dahin keinen Dienst nutzen.
+* Passwort: mindestens 10 Zeichen, davon mindestens ein Großbuchstabe, ein Kleinbuchstabe, eine Ziffer und ein Sonderzeichen.
+* Über die öffentliche Website registrieren sich nur Ausleiher.
+* Code in Model `Nutzer` in `src/backend/datenbank/users/`
+
+*Abgrenzung:* E-Mail-Versand und Sperre bis zur Verifizierung gehören zu #15. 
+
+== Wo Fehler am wahrscheinlichsten sind
+
+[cols="1,3,3",options="header"]
+|===
+|Nr. |Stelle |Warum wahrscheinlich
+
+|1
+|Felder, die der Nutzer *nicht* setzen darf: Rolle, Kontostatus, Organisation
+|Das Model hat alle drei Felder. Es gibt noch keine Anmeldung und keine Rollenprüfung; der Endpunkt ist bewusst ohne Anmeldung erreichbar. Ein Serializer mit allen Feldern (`fields = "__all__"`) übernimmt mitgeschickte Werte, z. B. `"benutzerrolle": "admin"` oder `"kontostatus": "aktiv"`.
+
+|2
+|Organisation im Model `Nutzer` und in der Ausleihanfrage
+|`organisation` ist im Model `Nutzer` Pflicht, Ausleiher haben laut PO aber keine. Solange das Model nicht angepasst ist, lehnt die Datenbank das Speichern ab und *jede* Registrierung schlägt fehl. Außerdem übernimmt eine neue Ausleihanfrage (`lending/views.py`, `perform_create`) ihre Organisation bisher vom angemeldeten Nutzer statt vom angefragten Gegenstand; bei Ausleihern ohne Organisation schlägt danach jede Ausleihanfrage fehl.
+
+|3
+|Eindeutige E-Mail
+|Ob `Nina@x.de` und `nina@x.de` gleich sind, hängt von der Datenbank ab: MariaDB unterscheidet Groß- und Kleinschreibung nicht, SQLite schon. Ein Test auf SQLite kann den Fehler verdecken.
+
+|4
+|Fehlermeldungen
+|`DEBUG = True` zeigt bei Fehler 500 eine Seite mit Code und Fehlerprotokoll.
+
+|5
+|Speichern des Passworts
+|Das Feld heißt `passwort_hash`, aber nichts erzwingt, dass wirklich eine Prüfsumme (Hash) gespeichert wird oder dass sie nicht in der Antwort landet.
+|===
+
+== Wo Fehler am schwersten wiegen
+
+[cols="1,3,3",options="header"]
+|===
+|Nr. |Fehlverhalten |Folge
+
+|A
+|Über die öffentliche Registrierung entsteht ein Verleiher, ein Admin oder ein bereits aktives Konto, oder ein Ausleiher gehört plötzlich zu einer Organisation, weil er eine mitgeschickt hat.
+|Rollen und Verifizierung werden umgangen. Fremde erhalten Rechte oder Zugriff auf Daten der Organisation. Betrifft alle Nutzer.
+
+|B
+|Das Passwort wird lesbar gespeichert oder die Prüfsumme wird zurückgegeben.
+|Datenschutzverstoß und Vertrauensverlust. Ein offengelegtes Passwort lässt sich nicht zurückholen.
+
+|C
+|Die Registrierung bricht für alle ab (Fehler 500), z. B. weil das Model noch eine Organisation verlangt, und zeigt technische Details. Danach scheitern auch Ausleihanfragen neu registrierter Ausleiher.
+|Niemand kann ein Konto anlegen oder ausleihen. Interna werden sichtbar. Verstößt gegen das Akzeptanzkriterium „keine technischen Details“.
+
+|D
+|Zwei Konten mit derselben E-Mail (nur Groß- und Kleinschreibung verschieden)
+|Verifizierungslink (#15) und spätere Anmeldung gehen an das falsche Konto. Schwer zu bereinigen.
+
+|E
+|Formularregeln greifen nicht: Pflichtfeld leer, Passwörter verschieden, E-Mail falsch formatiert, Passwort erfüllt die Regeln des PO nicht, Telefonnummer fälschlich Pflicht
+|Unbrauchbare Konten oder unnötige Hürden. Ärgerlich, aber leicht zu korrigieren.
+
+|F
+|Darstellung: Sternchen fehlt, mehr als 2 Klicks, Meldung nicht am Feld
+|Kleine Hürde. Sofort sichtbar, schnell behoben.
+|===
+
+== Antwort auf die Leitfrage
+
+=== Welches Fehlverhalten hätte die schwersten Folgen?
+
+*A – das Konto entsteht mit mehr Rechten oder anderem Status als vorgesehen.*
+Es umgeht zwei Festlegungen des PO: Über die Website entstehen nur Ausleiher, und jedes neue Konto wartet auf die Verifizierung per E-Mail. Danach folgen B (lesbares Passwort) und C (niemand kann sich registrieren oder ausleihen).
+
+=== Was wird zuerst getestet?
+
+[cols="1,1,4",options="header"]
+|===
+|Reihenfolge |Nr. |Begründung
+
+|1
+|A
+|Schwerste Folgen; wahrscheinlich, weil die Felder im Model existieren und der Endpunkt offen ist.
+
+|2
+|C
+|Blockiert alles andere: Solange das Model eine Organisation verlangt, kann keine Registrierung gelingen und kein anderer Test erfolgreich laufen.
+
+|3
+|B
+|Schwere Folgen, die sich nicht rückgängig machen lassen.
+
+|4
+|D
+|Schwere Folgen, Wahrscheinlichkeit hängt von der Datenbank ab.
+
+|5
+|E
+|Normale Regeltests.
+
+|–
+|F
+|Nicht automatisiert, nur Sichtprüfung.
+|===
+
+=== Wie gründlich wird getestet?
+
+[cols="1,1,4",options="header"]
+|===
+|Nr. |Gründlichkeit |Umfang
+
+|A, B, C
+|hoch
+|Eigene Testbedingungen, detaillierte Testfälle, Nachweis im Sprint Review. Bei A jedes Feld einzeln: Rolle „verleiher“ und „admin“, Status „aktiv“, eine Organisation mitgeschickt. Bei C zusätzlich: Ein neu registrierter Ausleiher kann eine Ausleihanfrage stellen.
+
+|D
+|hoch
+|Gleiche E-Mail in anderer Schreibweise; zweite Registrierung mit exakt gleicher E-Mail.
+
+|E
+|mittel
+|Durch die regulären Modultests der Domänenregeln abgedeckt, inklusive der Passwortregeln des PO.
+
+|F
+|niedrig
+|Unter „Nicht getestet“; Blick beim Sprint Review.
+|===
+
+=== Auf welcher Teststufe?
+
+[cols="1,2,4",options="header"]
+|===
+|Nr. |Teststufe |Begründung
+
+|A
+|Systemtest über die Programmierschnittstelle (API)
+|Der Fehler entsteht im Zusammenspiel von Anfrage, Serializer und Service. Nur die echte Anfrage zeigt, ob mitgeschickte Werte übernommen werden.
+
+|B
+|Integrationstest (Service mit Datenbank) und Systemtest
+|Erst in der Datenbank zeigt sich, ob eine Prüfsumme gespeichert ist; erst in der Antwort, ob sie herausgegeben wird.
+
+|C
+|Systemtest
+|Nur die echte Antwort zeigt Statuscode und Inhalt der Fehlerseite; der Weg Registrierung → Ausleihanfrage zeigt sich erst über mehrere Endpunkte.
+
+|D
+|Integrationstest gegen MariaDB
+|Ob Groß- und Kleinschreibung zählt, entscheidet die Datenbank. SQLite würde ein falsches Ergebnis liefern.
+
+|E
+|Modultest der Domäne (`domaene/regeln.py`)
+|Reine Regeln ohne Datenbank und Netzwerk.
+
+|F
+|Akzeptanztest, von Hand
+|Darstellung im Frontend.
+|===
+
+
+== Produktrisiken und Testschwerpunkte
+
+[cols="3,2,1,1,1,3",options="header"]
+|===
+|Produktrisiko |Betroffen |Wahrscheinlichkeit |Auswirkung |Risikostufe |Begründung und Annahmen
+
+|Wenn bei der Registrierung Rolle, Kontostatus oder Organisation mitgeschickt werden, kann ein Konto als Admin oder bereits aktiv entstehen, mit der Folge, dass Fremde Rechte erhalten, für alle Nutzer.
+|#14; Sicherheit
+|mittel
+|hoch
+|hoch
+|Die Felder stehen im Model, der Endpunkt ist ohne Anmeldung offen. Annahme: Jeder kann Anfragen selbst bauen, z. B. mit Postman.
+
+|Wenn ein Konto angelegt wird, kann das Passwort lesbar gespeichert oder zurückgegeben werden, mit der Folge, dass Passwörter offengelegt werden, für alle Nutzer.
+|#14; Datenschutz
+|mittel
+|hoch
+|hoch
+|Ein Serializer mit allen Feldern gibt die Prüfsumme (Hash) mit zurück. Annahme: Das Passwort wird über `make_password` gespeichert.
+
+|Wenn sich ein Ausleiher ohne Organisation registriert, kann ein Fehler 500 auftreten, mit der Folge, dass sich niemand registrieren kann, für alle neuen Ausleiher.
+|#14; Zuverlässigkeit
+|hoch
+|hoch
+|hoch
+|Das Model verlangt eine Organisation, Ausleiher haben keine. Annahme: Das Model wird erst im Lauf von #14 angepasst.
+
+|Wenn sich jemand mit einer vorhandenen E-Mail in anderer Schreibweise registriert, kann ein zweites Konto entstehen, mit der Folge, dass Anmeldung und Verifizierung beim falschen Konto landen, für betroffene Nutzer.
+|#14; Korrektheit
+|niedrig
+|hoch
+|mittel
+|MariaDB unterscheidet Groß- und Kleinschreibung nicht und lehnt das zweite Konto ab. Annahme: Betrieb auf MariaDB mit Standardeinstellung, nicht auf SQLite.
+|===
+
+=== Risiko Rechte selbst vergeben
+Testbedingung:: Registrierung mit zusätzlich mitgeschickter Rolle, mitgeschicktem Kontostatus oder mitgeschickter Organisation.
+Teststufe:: Systemtest über die Programmierschnittstelle (API), weil sich erst dort zeigt, ob der Serializer die Werte annimmt.
+Nachweis:: Das Konto ist trotzdem Ausleiher, „Verifizierung ausstehend“ und ohne Organisation; gilt für die getesteten Werte (`admin`, `verleiher`, `aktiv`, eine Organisations-ID).
+
+=== Risiko Passwort lesbar
+Testbedingung:: Speichern und Zurückgeben des Passworts bei erfolgreicher Registrierung.
+Teststufe:: Integrationstest (Service mit Datenbank) und Systemtest, weil die Datenbank die Speicherung und die Antwort die Herausgabe zeigt.
+Nachweis:: In der Datenbank steht eine Prüfsumme statt des Passworts, die Antwort enthält weder Passwort noch Prüfsumme; gilt für den Registrierungs-Endpunkt, nicht für den Admin.
+
+=== Risiko Registrierung scheitert
+Testbedingung:: Registrierung eines Ausleihers ohne Organisation.
+Teststufe:: Systemtest, weil nur die echte Antwort Statuscode und Inhalt zeigt.
+Nachweis:: Antwort 201, Konto gespeichert, kein Fehler 500, keine technischen Details; gilt für gültige Eingaben, nicht für einen Ausfall der Datenbank.
+
+=== Risiko Doppelte E-Mail
+Durch die regulären Tests abgedeckt: Ein Test lehnt dieselbe E-Mail in anderer Schreibweise ab.
+
+== Nicht getestet
+
+[cols="2,3",options="header"]
+|===
+|Bereich |Begründung
+
+|Sternchen an Pflichtfeldern, max. 2 Klicks
+|Sofort sichtbar, schnell behoben.
+
+|Wortlaut der Fehlermeldungen
+|Keine fachliche Folge.
+|===
+
+
+
+
+
+== Notwendige Änderungen
+
+* *Model `Nutzer` (#14):* `organisation` muss leer sein dürfen (`null=True`, `blank=True`, neue Migration). Voraussetzung für die Registrierung von Ausleihern.
+* *Ausleihanfrage erstellen (#23, Backend-Aufgabe #136):* `perform_create` in `lending/views.py` setzt die Organisation der Anfrage bisher mit `self.request.user.organisation`. Fachlich gehört eine Ausleihanfrage zur Organisation des Verleihers, also des angefragten Gegenstands. Die Zeile muss geändert werden zu `organisation=serializer.validated_data["gegenstand"].organisation`. Umsetzung zusammen mit #14, als eigenes Issue mit Verweis auf #23 und #14.

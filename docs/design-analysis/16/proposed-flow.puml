@@ -1,0 +1,243 @@
+@startuml proposed-flow
+' Soll-Ablauf für User Story #16 – Login eines Nutzers
+' Zielstruktur im Backend wie in #15 und inventory/:
+' Controller -> Service -> Domäne / Infrastruktur
+' Der Controller greift nie direkt auf Model oder Sitzung zu.
+'
+' Bestehende Namen, unverändert übernommen:
+'   Frontend:     navigateTo() in App.jsx, apiRequest() in utils/inventarApi.js,
+'                 ErrorMessage, HomePage, Header, Sidebar („Abmelden“)
+'   users:        Nutzer, Kontostatus, passwort_hash (users/models.py)
+'   lending:      AusleihanfrageViewSet mit perform_create(), get_queryset(),
+'                 meine_anfragen() (lending/views.py)
+'   Django / DRF: request.session, cycle_key(), flush(), authenticate(),
+'                 IsAuthenticated; check_password() ist das Gegenstück zu
+'                 make_password() in seed_data
+' Neue Namen sind Vorschläge. Sie folgen inventory/ und den Entwürfen zu #14 und #15:
+' pruefe_...(), RegelVerstoss, users/controller/, service/, domaene/, infrastruktur/.
+' Abgleich mit #14 (Branch feature/14-registrierung-nutzer, Stand 08.12.2026):
+' service/registrierung.py mit registrieren() ↔ service/anmeldung.py mit anmelden();
+' make_password() bei der Registrierung ↔ check_password() bei der Anmeldung;
+' E-Mail-Adresse ohne Groß-/Kleinschreibung; Ist-Ablauf: current-flow.puml.
+' Annahmen, Abstimmungsbedarf und Hinweise zum Entwurf stehen im Kommentar zu Issue #198.
+
+title Soll-Ablauf: Login eines Nutzers (#16)
+
+' PlantUML schneidet PNG-Bilder standardmäßig bei 4096 Pixeln ab.
+' Mit scale 0.8 bleibt das Diagramm darunter (rund 3700 Pixel hoch).
+scale 0.8
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam shadowing false
+skinparam noteBackgroundColor #FFF9C4
+skinparam noteBorderColor #F9A825
+
+actor "Nina Nutzerin" as N
+participant "Frontend (React)\nLoginSeite (neu), App.jsx,\nHeader, Sidebar" as FE #FFE0B2
+
+box "lending/ – bestehender Code" #FAFAFA
+  participant "views.py\nAusleihanfrageViewSet" as LV #F5F5F5
+end box
+
+box "Controller (users/controller/)" #E3F2FD
+  participant "views.py\nAnmeldungViewSet\nanmelden(), abmelden(), ich()" as VIEW #BBDEFB
+  participant "serializers.py\nAnmeldungSerializer /\nNutzerSerializer" as SER #BBDEFB
+  participant "authentifizierung.py\nSitzungsAuthentifizierung" as AUTH #BBDEFB
+end box
+
+box "Service (users/service/)" #E8F5E9
+  participant "anmeldung.py" as SERVICE #C8E6C9
+end box
+
+box "Domäne (users/domaene/)" #FFFDE7
+  participant "regeln.py" as RULES #FFF59D
+end box
+
+box "Infrastruktur (users/infrastruktur/, Django-Sitzung)" #F3E5F5
+  participant "models.py\nNutzer" as MODEL #E1BEE7
+  participant "Django-Sitzung\nrequest.session" as SES #E1BEE7
+end box
+
+database "MariaDB" as DB #E1BEE7
+
+legend bottom
+  | Farbe | Schicht / Bereich |
+  |<#FFE0B2>| Frontend |
+  |<#BBDEFB>| Controller |
+  |<#C8E6C9>| Service |
+  |<#FFF59D>| Domäne |
+  |<#E1BEE7>| Infrastruktur |
+  |<#F5F5F5>| Bestehender Code in lending/ |
+endlegend
+
+== 1. Anmelden (AK 1–5, 8, 9) ==
+autonumber 1
+N -> FE : „Anmelden“ im Header anklicken
+FE -> FE : navigateTo('login')
+FE --> N : Login-Seite mit den Pflichtfeldern\nE-Mail-Adresse * und Passwort *
+N -> FE : E-Mail-Adresse und Passwort eingeben,\n„Anmelden“
+FE -> VIEW : POST (Vorschlag) /api/users/anmelden/\n{email, passwort}
+note right of FE
+  Alle Aufrufe laufen über apiRequest()
+  (utils/inventarApi.js). Beim Start fragt die
+  App GET /api/users/ich/ ab (Abschnitt 2);
+  die Antwort setzt das Cookie csrftoken,
+  auch bei 401. Bei POST sendet apiRequest()
+  es als Header X-CSRFToken mit.
+end note
+VIEW -> AUTH : enforce_csrf(request)
+AUTH --> VIEW : Header X-CSRFToken passt\n(sonst 403 Forbidden)
+VIEW -> SER : AnmeldungSerializer.is_valid()\n– nur Format prüfen (JSON → Python)
+note right of SER
+  Nur Format: Pflichtfeld vorhanden, E-Mail-Format.
+  Sonst 400 Bad Request {feldname: meldung}.
+  KEINE fachlichen Regeln.
+end note
+SER --> VIEW : validated_data {email, passwort}
+VIEW -> SERVICE : anmelden(email, passwort, request.session)
+SERVICE -> MODEL : Nutzer.objects.filter(email__iexact=email).first()
+MODEL -> DB : SELECT nutzer WHERE email = …\n(ohne Groß-/Kleinschreibung, wie in #14)
+DB --> MODEL : Datensatz / kein Treffer
+MODEL --> SERVICE : Nutzer / None
+SERVICE -> SERVICE : check_password(passwort, nutzer.passwort_hash)\n(kein Treffer: passwort_stimmt = False)
+SERVICE -> RULES : pruefe_anmeldung(kontostatus, passwort_stimmt)
+note right of RULES
+  **Fachliche Regel (AK 4, 8, 9):**
+  Anmelden darf sich nur ein Konto mit
+  kontostatus = AKTIV (verifiziert)
+  und richtigem Passwort.
+  Für jeden Grund dieselbe Meldung.
+end note
+
+alt Konto ist AKTIV und Passwort stimmt
+  RULES --> SERVICE : erfüllt
+  SERVICE -> SES : cycle_key()\nsitzung["nutzer_id"] = nutzer.id
+  SES -> DB : INSERT django_session
+  DB --> SES : gespeichert
+  SES --> SERVICE : Sitzung gestartet
+  SERVICE --> VIEW : Nutzer
+  VIEW -> SER : NutzerSerializer(nutzer).data\n(Python → JSON)
+  SER --> VIEW : JSON
+  VIEW --> FE : 200 OK {id, vollstaendiger_name, email,\nbenutzerrolle, organisation}\nSet-Cookie: sessionid
+  FE -> FE : navigateTo('home')
+  FE --> N : Dashboard (HomePage);\n„Abmelden“ in der Sidebar ist sichtbar
+else Konto unbekannt, Passwort falsch oder Konto nicht AKTIV
+  RULES --> SERVICE : RegelVerstoss\n{code: ANMELDUNG_FEHLGESCHLAGEN, meldung}
+  SERVICE --> VIEW : RegelVerstoss {code, meldung}
+  VIEW --> FE : 401 Unauthorized {code, meldung}
+  FE --> N : Generische Fehlermeldung (ErrorMessage);\ndie Login-Seite bleibt offen
+end
+
+== 2. Anmeldung bleibt erhalten (AK 6) ==
+autonumber 1
+N -> FE : App erneut öffnen oder Seite neu laden
+FE -> VIEW : GET (Vorschlag) /api/users/ich/\nCookie: sessionid
+VIEW -> AUTH : authenticate(request)
+note left of AUTH
+  Das REST Framework ruft authenticate()
+  vor jeder View auf. Gezeichnet ist der
+  Aufruf dort, wo sein Ergebnis zählt:
+  in den Abschnitten 2, 3 und 5.
+end note
+AUTH -> SERVICE : aktueller_nutzer(request.session)
+SERVICE -> SES : get("nutzer_id")
+SES -> DB : SELECT django_session\nWHERE expire_date > jetzt
+DB --> SES : Sitzungsdaten
+SES --> SERVICE : nutzer_id
+SERVICE -> MODEL : Nutzer.objects.filter(pk=nutzer_id).first()
+MODEL -> DB : SELECT nutzer WHERE id = nutzer_id
+DB --> MODEL : Datensatz
+MODEL --> SERVICE : Nutzer
+SERVICE -> RULES : pruefe_sitzung(kontostatus)
+note right of RULES
+  **Fachliche Regel:**
+  Eine Sitzung gilt nur, solange
+  das Konto AKTIV ist. Sonst beendet
+  der Service die Sitzung mit flush()
+  und der Aufruf endet wie in Abschnitt 5.
+end note
+RULES --> SERVICE : erfüllt
+SERVICE --> AUTH : Nutzer
+AUTH --> VIEW : request.user = Nutzer
+VIEW -> SER : NutzerSerializer(request.user).data
+SER --> VIEW : JSON
+VIEW --> FE : 200 OK {id, vollstaendiger_name, email,\nbenutzerrolle, organisation}
+FE --> N : Weiter angemeldet;\n„Abmelden“ bleibt sichtbar
+
+== 3. Aktionen gehören zum Konto (AK 7) ==
+autonumber 1
+N -> FE : Aktion ausführen,\nz. B. Ausleihanfrage stellen
+FE -> LV : POST /api/lending/anfragen/\n{gegenstand, startdatum, enddatum}\nCookie: sessionid, Header: X-CSRFToken
+LV -> AUTH : authenticate(request)
+note over AUTH, DB
+  Angemeldeten Nutzer bestimmen wie in Abschnitt 2, Schritte 4–15
+end note
+AUTH -> AUTH : enforce_csrf(request)
+AUTH --> LV : request.user = Nutzer
+LV -> LV : perform_create(serializer):\nserializer.save(nutzer=request.user,\norganisation=request.user.organisation)
+LV -> DB : INSERT ausleihanfrage\n(nutzer_id, organisation_id)
+DB --> LV : gespeichert
+LV --> FE : 201 Created {Ausleihanfrage}
+FE --> N : Bestätigung; die Anfrage\ngehört zu Ninas Konto
+note right of LV
+  **Bestehender Code (lending/views.py):**
+  perform_create() und get_queryset() verwenden
+  request.user schon heute als Nutzer.
+  Neu ist nur: request.user ist jetzt wirklich
+  der angemeldete Nutzer. Nutzer und Organisation
+  kommen nie aus dem Request-Body.
+  Laut Testkonzept zu #14 kommt die Organisation
+  künftig vom angefragten Gegenstand, weil Ausleiher
+  keiner Organisation angehören. Für #16 zählt
+  nutzer=request.user; das bleibt.
+  lending/ ist noch nicht in Schichten aufgeteilt;
+  das ändert #16 nicht.
+end note
+
+== 4. Abmelden (AK 10, 11) ==
+autonumber 1
+N -> FE : „Abmelden“ in der Sidebar anklicken
+FE -> VIEW : POST (Vorschlag) /api/users/abmelden/
+VIEW -> SERVICE : abmelden(request.session)
+SERVICE -> SES : flush()
+SES -> DB : DELETE django_session
+DB --> SES : gelöscht
+SES --> SERVICE : Sitzung beendet
+SERVICE --> VIEW : abgemeldet
+VIEW --> FE : 204 No Content\n(Cookie sessionid wird gelöscht)
+FE -> FE : navigateTo('login')
+FE --> N : Login-Seite
+
+== 5. Geschützter Bereich ohne gültige Sitzung (AK 12, 13, 14) ==
+note over N, LV
+  Gleicher Ablauf in drei Fällen:
+  a) nie angemeldet (AK 14) – ohne Cookie entfallen die Schritte 6 und 7
+  b) nach dem Abmelden, auch mit dem alten Cookie (AK 12)
+  c) nach Inaktivität: Sitzung abgelaufen (AK 13)
+end note
+autonumber 1
+N -> FE : Geschützten Bereich öffnen,\nz. B. die eigenen Anfragen
+FE -> LV : GET /api/lending/anfragen/meine_anfragen/
+LV -> AUTH : authenticate(request)
+AUTH -> SERVICE : aktueller_nutzer(request.session)
+SERVICE -> SES : get("nutzer_id")
+SES -> DB : SELECT django_session\nWHERE expire_date > jetzt
+DB --> SES : kein Treffer
+SES --> SERVICE : None
+SERVICE --> AUTH : None
+AUTH --> LV : nicht angemeldet
+LV --> FE : 401 Unauthorized\n(permission_classes = [IsAuthenticated])
+FE -> FE : navigateTo('login')
+FE --> N : Login-Seite; keine persönlichen Daten
+note right of SES
+  **Inaktivität (AK 13):**
+  SESSION_COOKIE_AGE = Dauer der Inaktivität.
+  SESSION_SAVE_EVERY_REQUEST = True:
+  jeder Aufruf setzt expire_date neu.
+  Ohne Aufruf läuft die Sitzung ab.
+  Die Dauer ist in #16 nicht festgelegt.
+end note
+
+@enduml

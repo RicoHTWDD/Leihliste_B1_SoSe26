@@ -1,0 +1,330 @@
+@startuml proposed-structure
+' Soll-Struktur für User Story #16 – Login eines Nutzers
+' Zielarchitektur wie in #15 und in der umgesetzten inventory-App:
+' Controller -> Service -> Domäne / Infrastruktur
+' Nicht implementierte Bausteine sind als geplant markiert.
+' Die Namen der Operationen sind dieselben wie in proposed-flow.puml.
+' Annahmen und Abstimmungsbedarf stehen im Kommentar zu Issue #198.
+
+title Soll-Struktur: Login eines Nutzers (#16)
+
+' PlantUML schneidet PNG-Bilder standardmäßig bei 4096 Pixeln ab.
+' Mit scale 0.9 bleibt das Diagramm darunter (rund 3500 Pixel breit).
+scale 0.9
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam shadowing false
+skinparam noteBackgroundColor #FFF9C4
+skinparam noteBorderColor #F9A825
+hide empty members
+hide circle
+left to right direction
+
+legend top left
+  | Farbe | Bereich / Schicht | Aufgabe |
+  |<#FFE0B2>| Frontend | React-Seiten und Nutzerinteraktion |
+  |<#BBDEFB>| Controller | HTTP / JSON, Serializer, Authentifizierung für das REST Framework |
+  |<#C8E6C9>| Service | Anmelden, Abmelden und „wer ist angemeldet?“ koordinieren |
+  |<#FFF59D>| Domäne | Fachliche Regeln der Anmeldung |
+  |<#E1BEE7>| Infrastruktur | Django-Modell, Django-Sitzung und MariaDB |
+  |<#F5F5F5>| Außerhalb von users/ | Bestehender Code, der die Anmeldung nutzt |
+endlegend
+
+package "Frontend (React)" as FRONTEND {
+  class "LoginSeite" as LOGIN <<pages/LoginSeite.jsx, geplant>> #FFE0B2 {
+    E-Mail-Adresse: Pflichtfeld, mit * gekennzeichnet
+    Passwort: Pflichtfeld, mit * gekennzeichnet
+    --
+    „Anmelden“ absenden
+    Generische Fehlermeldung mit ErrorMessage anzeigen
+  }
+
+  class "App" as APP <<App.jsx mit Header und Sidebar, bestehend>> #FFE0B2 {
+    navigateTo(page)
+    --
+    neu: Seite 'login'
+    neu: angemeldeten Nutzer aus GET /api/users/ich/ merken
+    neu: Header zeigt „Anmelden“, solange niemand angemeldet ist
+    neu: „Abmelden“ in der Sidebar bekommt eine Funktion
+    neu: bei 401 zur Login-Seite, navigateTo('login')
+    Dashboard nach der Anmeldung: HomePage, navigateTo('home')
+  }
+
+  class "inventarApi.js" as API <<utils/, bestehend>> #FFE0B2 {
+    apiRequest(path, { method, data, signal })
+    csrfToken()
+    --
+    sendet Cookies mit (credentials: 'same-origin')
+    setzt bei schreibenden Aufrufen den Header X-CSRFToken
+    wirft ApiError (message, status, fields)
+  }
+}
+
+package "Backend (Django) – users/" as USERS {
+
+  package "controller/" as CONTROLLER {
+    class "AnmeldungViewSet" as VIEW <<views.py, geplant>> #BBDEFB {
+      POST (Vorschlag) /api/users/anmelden/
+      POST (Vorschlag) /api/users/abmelden/
+      GET  (Vorschlag) /api/users/ich/
+      --
+      anmelden(request)
+      abmelden(request)
+      ich(request)
+      --
+      RegelVerstoss auf 401 {code, meldung} abbilden
+      Jede Antwort setzt das Cookie csrftoken
+    }
+
+    class "AnmeldungSerializer" as SER_IN <<serializers.py, geplant>> #BBDEFB {
+      email (Pflichtfeld, E-Mail-Format)
+      passwort (Pflichtfeld)
+      --
+      is_valid()
+      Technische Eingabeprüfung
+      Keine fachlichen Regeln
+    }
+
+    class "NutzerSerializer" as SER_OUT <<serializers.py, geplant>> #BBDEFB {
+      id
+      vollstaendiger_name
+      email
+      benutzerrolle
+      organisation (bei Ausleihern leer, siehe #14)
+      --
+      Ausgabe des angemeldeten Nutzers
+      nie passwort_hash
+    }
+
+    class "SitzungsAuthentifizierung" as AUTH <<authentifizierung.py, geplant>> #BBDEFB {
+      authenticate(request)
+      authenticate_header(request)
+      enforce_csrf(request)
+      --
+      BaseAuthentication des REST Frameworks
+      stellt request.user bereit
+    }
+  }
+
+  package "service/" as SERVICE_LAYER {
+    class "anmeldung.py" as SERVICE <<Anwendungsablauf, geplant>> #C8E6C9 {
+      anmelden(email, passwort, sitzung)
+      abmelden(sitzung)
+      aktueller_nutzer(sitzung)
+      --
+      Nutzer anhand der E-Mail-Adresse laden
+      (ohne Groß-/Kleinschreibung, wie in #14)
+      check_password(passwort, passwort_hash)
+      Sitzung starten, lesen und beenden
+    }
+  }
+
+  package "domaene/" as DOMAIN {
+    class "regeln.py" as RULES <<Fachliche Regeln, geplant>> #FFF59D {
+      pruefe_anmeldung(kontostatus, passwort_stimmt)
+      pruefe_sitzung(kontostatus)
+      --
+      ANMELDUNG_FEHLGESCHLAGEN
+      NICHT_ANGEMELDET
+    }
+
+    class "RegelVerstoss" as RULE_ERROR <<Fehler, geplant>> #FFF59D {
+      code
+      meldung
+      --
+      Aufbau wie in inventory/domaene/regeln.py
+      keine Angabe zum Grund an den Client
+    }
+  }
+
+  package "infrastruktur/" as INFRA {
+    class "Nutzer" as USER <<bestehendes Django-Modell>> #E1BEE7 {
+      organisation : ForeignKey
+      vollstaendiger_name : String
+      email : EmailField (unique)
+      passwort_hash : String
+      telefonnummer : String [optional]
+      benutzerrolle : BenutzerRolle
+      kontostatus : Kontostatus
+      erstellt_am : DateTime
+      aktualisiert_am : DateTime
+      --
+      is_authenticated : Boolean [neu]
+    }
+
+    enum Kontostatus {
+      VERIFIZIERUNG_AUSSTEHEND
+      AKTIV
+      GESPERRT
+      GELOESCHT
+    }
+
+    enum BenutzerRolle {
+      ADMIN
+      VERLEIHER
+      AUSLEIHER
+    }
+  }
+}
+
+package "Django (Rahmenwerk und Einstellungen)" as DJANGO {
+  class "Django-Sitzung" as SES <<request.session, django.contrib.sessions>> #E1BEE7 {
+    cycle_key()
+    flush()
+    get("nutzer_id")
+    sitzung["nutzer_id"] = nutzer.id
+    --
+    Tabelle django_session mit expire_date
+    Cookie sessionid
+  }
+
+  class "settings.py" as SETTINGS <<config/, bestehend>> #E1BEE7 {
+    neu: SESSION_COOKIE_AGE
+    neu: SESSION_SAVE_EVERY_REQUEST = True
+    neu: DEFAULT_AUTHENTICATION_CLASSES
+    --
+    bestehend: SessionMiddleware, CsrfViewMiddleware,
+    django.contrib.sessions
+  }
+}
+
+package "Backend (Django) – lending/" as LENDING {
+  class "AusleihanfrageViewSet" as LV <<views.py, bestehend>> #F5F5F5 {
+    get_queryset()
+    perform_create(serializer)
+    meine_anfragen(request)
+    --
+    neu: permission_classes = [IsAuthenticated]
+  }
+}
+
+class "MariaDB" as DB <<Datenbank>> #E1BEE7
+
+' --- Frontend -> Controller ---
+LOGIN ..> API : apiRequest()
+APP ..> API : apiRequest()
+LOGIN ..> APP : navigateTo('home')\nnach der Anmeldung
+API ..> VIEW : HTTP-Anfragen
+API ..> LV : HTTP-Anfragen
+
+' --- Controller ---
+VIEW ..> SER_IN : Eingabe prüfen
+VIEW ..> SER_OUT : Nutzer als JSON ausgeben
+VIEW ..> SERVICE : anmelden(), abmelden()
+VIEW ..> AUTH : authenticate(),\nenforce_csrf()
+LV ..> AUTH : authenticate()\nliefert request.user
+AUTH ..> SERVICE : aktueller_nutzer()
+
+' --- Service -> Domäne / Infrastruktur ---
+SERVICE ..> RULES : fachliche Regeln prüfen
+RULES ..> RULE_ERROR : wirft bei Verstoß
+SERVICE ..> USER : Nutzer laden
+SERVICE ..> SES : Sitzung starten /\nlesen / beenden
+
+' --- Infrastruktur ---
+USER ..> Kontostatus
+USER ..> BenutzerRolle
+USER ..> DB : lesen
+SES ..> DB : lesen / speichern /\nlöschen
+SETTINGS ..> SES : Dauer der Inaktivität
+SETTINGS ..> AUTH : für alle Views\ndes REST Frameworks
+
+note right of SERVICE
+  **Ablaufverantwortung:**
+  - anmelden(): Nutzer laden, Passwort vergleichen,
+    Domäne fragen, Sitzung starten
+  - abmelden(): Sitzung beenden
+  - aktueller_nutzer(): Nutzer-ID aus der Sitzung
+    lesen, Nutzer laden, Domäne fragen
+
+  Der Service ist der einzige Eingang zu Model
+  und Sitzung. sitzung ist request.session:
+  ein Speicher für Schlüssel und Werte. Der Service
+  kennt damit kein HTTP.
+
+  check_password() ist das Gegenstück zu
+  make_password() in seed_data. Die Demo-Nutzer
+  können sich deshalb sofort anmelden.
+end note
+
+note right of RULES
+  **Fachliche Regeln:**
+  - Anmelden darf sich nur ein Konto mit
+    kontostatus = AKTIV (verifiziert) und
+    richtigem Passwort (AK 4).
+  - Unbekanntes Konto, falsches Passwort und
+    nicht aktives Konto führen zu derselben
+    Meldung (AK 8, 9).
+  - Eine Sitzung gilt nur, solange das Konto
+    AKTIV ist.
+
+  Die Domäne bekommt nur Werte und kennt weder
+  HTTP noch Datenbank oder Sitzung. Sie lässt
+  sich ohne Datenbank testen.
+end note
+
+note left of AUTH
+  Liest die Sitzung aus dem Request und gehört
+  deshalb zum Controller. Kennt kein Model:
+  fragt den Service.
+
+  Nicht SessionAuthentication aus dem REST
+  Framework: Sie liefert den Django-User.
+  lending/ erwartet aber den Nutzer.
+
+  Ohne Anmeldung antwortet eine geschützte View
+  mit 401 statt 403, weil authenticate_header()
+  vorhanden ist.
+end note
+
+note bottom of VIEW
+  Auf main hat users/ noch keine Schichten.
+  Das Gerüst controller/, service/, domaene/ und
+  infrastruktur/ liegt seit dem 08.12.2026 auf dem
+  Branch feature/14-registrierung-nutzer (#14).
+  Dort leitet users/models.py schon auf
+  users/infrastruktur/models.py weiter.
+
+  Die vorgeschlagenen Routen müssen in users/urls.py
+  und config/urls.py registriert werden.
+
+  abmelden() verlangt keine Anmeldung: Es gelingt
+  auch, wenn die Sitzung schon abgelaufen ist.
+end note
+
+note bottom of USER
+  Bestehende Felder und Kontostatuswerte aus
+  users.models.Nutzer werden übernommen.
+
+  Neu: is_authenticated (immer True). IsAuthenticated
+  aus dem REST Framework fragt diese Eigenschaft ab.
+end note
+
+note bottom of SES
+  **Inaktivität (AK 13):**
+  SESSION_COOKIE_AGE ist die Dauer der Inaktivität.
+  Mit SESSION_SAVE_EVERY_REQUEST = True setzt jeder
+  Aufruf expire_date neu. Ohne Aufruf läuft die
+  Sitzung ab. Die Dauer ist in #16 nicht festgelegt.
+
+  cycle_key() vergibt bei der Anmeldung einen neuen
+  Sitzungsschlüssel. flush() löscht Daten und Schlüssel.
+end note
+
+note bottom of LV
+  **Geschützte Bereiche (AK 12, 14):**
+  eigene Ausleihanfragen, Profil (#44) und
+  Ausleihhistorie (#41). Ihre Views verlangen
+  IsAuthenticated.
+
+  get_queryset() und perform_create() verwenden
+  request.user schon heute als Nutzer (AK 7).
+  Für #16 bleiben beide Methoden unverändert.
+  Woher perform_create() die Organisation nimmt,
+  soll sich laut Testkonzept zu #14 ändern
+  (Ausleiher gehören keiner Organisation an).
+end note
+
+@enduml

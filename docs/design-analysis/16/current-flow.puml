@@ -1,0 +1,179 @@
+@startuml current-flow
+' Ist-Ablauf für User Story #16 – Login eines Nutzers
+' Stand: main = c86c88c, geprüft am 08.12.2026
+' Gleiche Abschnitte wie proposed-flow.puml, damit man Ist und Soll vergleichen kann.
+'
+' Auf main gibt es keine Anmeldung für Nutzer. Das Diagramm zeigt, was heute geschieht,
+' wenn Nina die Schritte aus #16 versucht.
+' users/ hat auf main keine Schichten: nur models.py (Nutzer), admin.py und eine leere views.py.
+'
+' Orange       = von #16 betroffen (wird geändert oder ergänzt)
+' Grau         = bleibt unverändert
+' Rote Notizen = Befund. „geprüft“ heißt: mit dem unveränderten Code aus main ausgeführt
+'                (lending/, users/, organisations/, Einstellungen wie config/settings.py, SQLite).
+'                Alle anderen Aussagen sind im Code von main gelesen.
+
+title Ist-Ablauf: Login eines Nutzers (#16)
+
+scale 0.82
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam shadowing false
+skinparam noteBackgroundColor #FFF9C4
+skinparam noteBorderColor #F9A825
+
+actor "Nina Nutzerin" as N
+actor "Staff-Nutzer\n(Django-User)" as S
+participant "Frontend (React)\nApp.jsx, Header, Sidebar,\nInventarStart" as FE #FFE0B2
+
+box "Backend (Django) – Stand main" #F2F2F2
+  participant "config/urls.py" as URLS #FFE0B2
+  participant "lending/views.py\nAusleihanfrageViewSet" as LV #FFE0B2
+  participant "REST Framework\nSessionAuthentication\n(Standard)" as DRF #FFE0B2
+  participant "Django-Admin\n/admin/login/" as ADM #E0E0E0
+  participant "django.contrib.auth\nauthenticate(), login()" as DJ #E0E0E0
+  participant "users/models.py\nNutzer" as USER #FFE0B2
+end box
+
+database "MariaDB" as DB #E0E0E0
+
+legend bottom
+  | Farbe | Bedeutung |
+  |<#FFE0B2>| von #16 betroffen: wird geändert oder ergänzt |
+  |<#E0E0E0>| bleibt unverändert |
+  |<#FFCDD2>| Befund; „geprüft“ = mit dem unveränderten Code aus main ausgeführt |
+endlegend
+
+== 1. Anmelden (AK 1–5, 8, 9) ==
+autonumber 1
+N -> FE : „Anmelden“ auf der Startseite suchen
+FE --> N : Startseite (HomePage) ohne „Anmelden“
+note right of FE #FFCDD2
+  Header.jsx zeigt für alle den festen Avatar „T“.
+  Es gibt keinen „Anmelden“-Button und keine
+  Login-Seite: App.jsx kennt keine Seite 'login'.
+end note
+N -> URLS : POST /api/users/anmelden/ {email, passwort}\n(direkter Aufruf; ein Formular gibt es nicht)
+URLS --> N : 404 Not Found
+note right of URLS #FFCDD2
+  config/urls.py kennt nur admin/, api/inventory/
+  und api/lending/. Unter /api/users/ gibt es
+  keine Adresse (geprüft: 404). users/views.py
+  ist leer, users/urls.py gibt es nicht.
+end note
+note right of USER #FFCDD2
+  Nutzer.passwort_hash wird
+  nirgends geprüft: check_password()
+  kommt im Backend nicht vor,
+  make_password() nur in seed_data.
+end note
+S -> ADM : POST /admin/login/ {username, password}
+ADM -> DJ : authenticate(), login()
+DJ -> DB : SELECT auth_user\nINSERT django_session
+DB --> DJ : Django-User, Sitzung
+DJ --> ADM : angemeldet
+ADM --> S : Admin-Oberfläche /admin/
+note right of DJ #FFCDD2
+  **Einzige Anmeldeseite auf main.** Sie gilt für
+  Django-User (Tabelle auth_user), nicht für
+  Nutzer (Tabelle nutzer). Geprüft: Mit E-Mail-Adresse
+  und Passwort einer aktiven Nutzerin liefert
+  authenticate() None, und /admin/login/ zeigt
+  wieder die Anmeldeseite.
+end note
+
+== 2. Anmeldung bleibt erhalten (AK 6) ==
+autonumber 1
+N -> FE : App erneut öffnen oder Seite neu laden
+FE -> FE : InventarStart → App:\nuseState([{ page: 'home' }])
+FE --> N : Startseite (HomePage), für alle gleich
+note right of FE #FFCDD2
+  Die App fragt nicht, wer angemeldet ist.
+  Ob jemand das Inventar verwalten darf
+  (canManageInventory), entscheidet InventarStart.jsx
+  über Umgebungsvariablen (VITE_INVENTAR_RECHTE_URL,
+  VITE_INVENTAR_DEMO), nicht über ein Konto.
+  Einen Anmeldestatus, der erhalten bleiben
+  könnte, gibt es nicht.
+end note
+
+== 3. Aktionen gehören zum Konto (AK 7) ==
+autonumber 1
+N -> FE : Ausleihanfrage stellen (Seite „Anfragen“)
+FE -> FE : handleSubmit(): Eingaben prüfen
+FE --> N : Formular bleibt stehen, nichts wird gesendet
+note right of FE #FFCDD2
+  LoanRequestPage.jsx ruft die API noch nicht auf
+  („API-Anbindung kommt später“).
+end note
+N -> LV : POST /api/lending/anfragen/\n{gegenstand, startdatum, enddatum}\n(direkter Aufruf)
+LV -> DRF : authenticate(request)
+DRF --> LV : request.user = AnonymousUser
+LV -> LV : perform_create(serializer):\nserializer.save(nutzer=request.user,\norganisation=request.user.organisation)
+LV --> N : 500 Internal Server Error
+note right of LV #FFCDD2
+  Die View verlangt keine Anmeldung: kein
+  permission_classes, es gilt der Standard AllowAny.
+  Der Aufruf scheitert erst im Code – geprüft:
+  AttributeError, AnonymousUser hat kein Attribut
+  organisation. Gespeichert wird nichts.
+  Mit Admin-Anmeldung ist request.user ein
+  Django-User: ebenfalls 500 (geprüft).
+end note
+
+== 4. Abmelden (AK 10, 11) ==
+autonumber 1
+N -> FE : „Abmelden“ in der Sidebar anklicken
+FE --> N : Nichts geschieht
+note right of FE #FFCDD2
+  Sidebar.jsx zeigt „Abmelden“ immer an,
+  der Button hat aber kein onClick.
+  Eine Adresse zum Abmelden gibt es nur
+  im Django-Admin (/admin/logout/).
+end note
+
+== 5. Geschützter Bereich ohne gültige Sitzung (AK 12, 13, 14) ==
+autonumber 1
+N -> LV : GET /api/lending/anfragen/meine_anfragen/\n(direkter Aufruf)
+note left of LV
+  MeineAnfragen.jsx ruft diese
+  Adresse auf, ist aber in
+  App.jsx nicht eingebunden.
+end note
+LV -> DRF : authenticate(request)
+DRF --> LV : request.user = AnonymousUser
+LV -> LV : meine_anfragen(request):\nget_queryset() mit filter(nutzer=request.user)
+LV --> N : 500 Internal Server Error
+note right of LV #FFCDD2
+  Kein 401: Die View lehnt den Aufruf nicht ab.
+  Persönliche Daten bleiben nur verborgen, weil
+  der Aufruf abstürzt – geprüft: TypeError.
+  Dasselbe gilt für Liste, Detail, offen/,
+  genehmigt/ und abgelehnt/.
+  status_overview() verwendet get_queryset() nicht:
+  ohne Anmeldung 200 mit der Anzahl aller
+  Anfragen je Status (geprüft).
+end note
+note right of DRF #FFCDD2
+  **Inaktivität (AK 13):** Es gibt keine Sitzung
+  eines Nutzers, die enden könnte.
+  SESSION_COOKIE_AGE und SESSION_SAVE_EVERY_REQUEST
+  stehen nicht in settings.py. Für die Admin-Sitzung
+  gilt der Django-Standard: 14 Tage, unabhängig
+  von der Aktivität.
+end note
+
+note right of FE
+  **Zusammenfassung des Ist-Zustands:**
+  - users/ hat keine Schichten: models.py (Nutzer), admin.py und eine leere views.py.
+    Das Gerüst controller/, service/, domaene/, infrastruktur/ liegt seit dem
+    08.12.2026 auf dem Branch feature/14-registrierung-nutzer, nicht auf main.
+  - Im Code des Backends (ohne Tests) kommen permission_classes, request.session
+    und check_password() nicht vor. request.user steht nur in lending/views.py:
+    in get_queryset() und perform_create().
+  - Das Frontend kennt keinen Nutzer: kein Login, kein Logout, keine Weiterleitung.
+end note
+
+@enduml

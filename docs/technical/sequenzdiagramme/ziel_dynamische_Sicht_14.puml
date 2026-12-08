@@ -1,0 +1,125 @@
+@startuml ziel-dynamisch-14
+' #14 – Registrierung eines Nutzers: dynamische Sicht des Entwurfs (Backend)
+' Gleiche Schichtung wie #33/#47: Controller → Service → Domäne / Infrastruktur
+' Gelbe Notizen  = fachliche Regeln (Akzeptanzkriterien #14 und Antworten des PO vom 04.12.2026)
+' Rote Notizen   = Schutz gegen die schwersten Risiken aus dem Testkonzept
+
+scale 0.85
+skinparam BoxPadding 8
+
+actor "Nina Nutzerin\n(nicht angemeldet)" as N
+participant "Frontend\nRegistrierungsformular\n<<Präsentation>>" as FE #FFE0B2
+
+box "Backend (Django) – users/" #F2F2F2
+  participant "Controller/views.py\nRegistrierungView" as VS #BBDEFB
+  participant "Controller/serializers.py\nRegistrierungSerializer\nNutzerAntwortSerializer" as SER #BBDEFB
+  participant "Service/registrierung.py\nregistrieren(daten)" as SV #C8E6C9
+  participant "Domäne/regeln.py\nRegeln für die\nRegistrierung" as REG #FFF59D
+  participant "Infrastruktur/models.py\nNutzer" as M #E1BEE7
+end box
+
+database "MariaDB\n<<Infrastruktur>>" as DB #E1BEE7
+
+legend bottom
+  | Farbe | Schicht | Aufgabe |
+  |<#BBDEFB>| Controller | HTTP/JSON rein und raus |
+  |<#C8E6C9>| Service | Ablauf koordinieren |
+  |<#FFF59D>| Domäne | fachlich entscheiden |
+  |<#E1BEE7>| Infrastruktur | Daten speichern/lesen |
+endlegend
+
+== Registrieren ==
+autonumber 1
+N -> FE : Startseite → "Registrieren" (max. 2 Klicks),\nName, E-Mail, Passwort, Passwortbestätigung,\noptional Telefonnummer eingeben → "Registrieren"
+FE -> VS : POST /api/users/registrierung/\n{vollstaendiger_name, email, passwort,\npasswort_bestaetigung, telefonnummer?}
+note right of VS
+  Ohne Anmeldung erreichbar
+  (permission_classes = AllowAny).
+end note
+VS -> SER : is_valid() – nur Format prüfen (JSON → Python)
+note right of SER #FFCDD2
+  **Schutz (Risiko A):** Serializer nimmt nur
+  Name, E-Mail, Passwort, Bestätigung,
+  Telefonnummer an. Mitgeschickte Rolle,
+  Kontostatus oder Organisation werden ignoriert.
+end note
+
+alt Format falsch (Feld fehlt, E-Mail ungültig formatiert)
+  SER --> VS : Fehler {feldname: meldung}
+  VS --> FE : 400 Bad Request {feldname: meldung}
+  FE --> N : Fehlermeldung direkt am Feld, kein Konto
+else Format in Ordnung
+  SER --> VS : Daten als Python-Objekte
+  VS -> SV : registrieren(daten)
+  SV -> REG : pruefe_registrierung(daten)
+  note right of REG #FFF9C4
+    **Fachliche Regeln (#14, PO):**
+    - Name, E-Mail, Passwort, Bestätigung
+      sind Pflichtfelder (nicht leer)
+    - Passwort und Bestätigung stimmen überein
+    - Passwort: mind. 10 Zeichen, je mind. ein
+      Groß-, Kleinbuchstabe, Ziffer, Sonderzeichen
+      (feste Liste, gleich wie im Frontend)
+    - Telefonnummer optional
+  end note
+
+  alt fachliche Regeln nicht erfüllt
+    REG --> SV : Regelverstoß {feldname: meldung}
+    SV --> VS : Fehlermeldung {feldname: meldung}
+    VS --> FE : 400 Bad Request {feldname: meldung}
+    FE --> N : Fehlermeldung direkt am Feld
+  else fachliche Regeln erfüllt
+    REG --> SV : erfüllt
+    SV -> M : gibt es die E-Mail schon?\n(ohne Groß-/Kleinschreibung)
+    M -> DB : SELECT … WHERE email = …
+    DB --> M : ja / nein
+    M --> SV : ja / nein
+    SV -> REG : pruefe_email_frei(vergeben)
+
+    alt E-Mail schon registriert
+      REG --> SV : Regelverstoß {email: "Diese E-Mail-Adresse\nist bereits registriert."}
+      SV --> VS : Fehlermeldung {email: …}
+      VS --> FE : 400 Bad Request {email: …}
+      FE --> N : Fehlermeldung am Feld E-Mail
+    else E-Mail frei
+      REG --> SV : erfüllt
+      SV -> SV : Passwort verschlüsseln\n(make_password → Prüfsumme)
+      note right of SV #FFCDD2
+        **Schutz (Risiko A und B):**
+        - Gespeichert wird nur die Prüfsumme,
+          nie das Passwort im Klartext.
+        - Der Service setzt selbst:
+          Rolle = Ausleiher,
+          Kontostatus = Verifizierung ausstehend,
+          Organisation = leer (PO: Ausleiher
+          gehören keiner Organisation an).
+      end note
+      SV -> M : Nutzer(...).save()
+      M -> DB : INSERT nutzer (organisation = NULL)
+      DB --> M : gespeichert
+      note right of DB
+        Melden sich zwei gleichzeitig mit
+        derselben E-Mail an, lehnt die
+        Datenbank den zweiten ab (unique).
+        Der Service macht daraus dieselbe
+        Meldung am Feld E-Mail.
+      end note
+      M --> SV : neuer Nutzer
+      SV --> VS : neuer Nutzer
+      VS -> SER : serialisieren (Python → JSON)\nnur id, Name, E-Mail, Kontostatus –\nnie Passwort oder Prüfsumme
+      SER --> VS : JSON
+      VS --> FE : 201 Created {id, vollstaendiger_name,\nemail, kontostatus: "verifizierung_ausstehend"}
+      FE --> N : Erfolgsmeldung, Fenster\n"Verifizierung ausstehend"
+      note over N, SV
+        Danach (nicht Teil von #14): E-Mail mit Verifizierungslink (#15).
+        Bis zur Verifizierung kann Nina keinen Dienst nutzen.
+      end note
+    end
+  end
+end
+
+note over FE, DB
+  Unerwartete Fehler (z. B. Datenbank nicht erreichbar): 500 mit allgemeiner Meldung
+  "Registrierung zurzeit nicht möglich" – keine technischen Details (#14, Risiko C).
+end note
+@enduml

@@ -15,10 +15,12 @@ class Kontostatus(models.TextChoices):
 
 
 class Nutzer(models.Model):
-    # Jeder Nutzer gehört zu einer Organisation
+    # Nur Verleiher gehören zu einer Organisation, Ausleiher haben keine (PO, #14)
     organisation = models.ForeignKey(
         'organisations.Organisation',
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name='nutzer'
     )
     vollstaendiger_name = models.CharField(max_length=255)

@@ -56,22 +56,19 @@ Durch automatisierte Prozesse, wie Verfügbarkeitsprüfungen, Zustandsdokumentat
 | Rolle | Person
 
 | *Product Owner:*
-Verantwortlich für das Produkt, entscheidet über Features und ihre Priorisierung, bestimmt was das Produkt ist und können soll, Pflege von Issues, Product-Backlog, letztes Wort bei Scope-Entscheidung, wenn vorher im Team keine Einigung
-- reviewt und merged Code, aber alle kündigen vorher an
-| Justin, 
-Stellvertretung: Julius
+Verantwortlich für das Produkt, entscheidet über Features und ihre Priorisierung, bestimmt was das Produkt ist und können soll, Pflege von Issues, Product-Backlog, letztes Wort bei Scope-Entscheidung, wenn vorher im Team keine Einigung erreicht werden kann.
+| Justin
 
 | *Scrum Master*:
 Einhaltung von Regeln, beseitigt Hindernisse unterstützt
 Lösungsfindung, Erinnern an Treffen, Zeitpläne und Ablauf, eskaliert bei Blockaden nach außen
-| Adrian, 
-Stellvertretung: Rico
+| Adrian
 
-| *Tech Lead* footnote:[optionale Rolle, aber empfohlen, um technische Entscheidungen zu koordinieren]: Prüft PRs und mergt. Ist Experte für Code und Bindeglied zwischen Frontend und Backend.
+| *Tech Lead* footnote:[optionale Rolle, aber empfohlen, um technische Entscheidungen zu koordinieren]: Prüft PRs und mergt(reviewt und merged Code). Ist Experte für Code und Bindeglied zwischen Frontend und Backend.
 | Til
 
 | *Entwickler*innen*
-| Lidiia, Jevan, Julius, Rico, Til
+| Lidiia, Jevan, Julius, Til
 
 | *Stakeholder* (Hauptansprechpartner)
 | Reviewer*innen
@@ -88,29 +85,29 @@ Robert Ringel (robert.ringel@htw-dresden.de)
 | Ereignis | Wann | Dauer | Moderation
 
 | Standup (Weekly)
-| TBA
+| Donnerstags 19:30 Uhr via Discord
 | Ziel 15 min, aber erstmal 60 min reservieren für Rückfragen
 | SM: Adrian
 
 | Sprint Planning
-| TBA
+| Anfang eines Sprints
 | 2 h
-| POs Julius und Justin bereiten vor
+| Justin und Adrian bereiten vor
 
 | Sprint Review
-| Woche 4 von jedem Sprint
+| *Entfällt*
 | ca. 1 h
 | wird themenbezogen vereinabrt
 
 | Retrospektive
-| TBA
-| 1,5 h
+| Ende eines Sprints vor Sprint Planning
+| 30 min
 | SM: Adrian
 
 | Backlog Refinement
 | via Discord: wöchentlich nach Standup
 | ca. 1 h
-| POs Julius und Justin 
+| Justin 
 |===
 
 
@@ -171,9 +168,9 @@ _Eine User Story gilt als fertig, wenn:_
 // Hier können die Kriterien individuell angepasst werden, z. B.:
 * [x] Code wurde implementiert
 * [x] Die Funktionalität wurde im Staging-System getestet
-* [x] Unittests wurden geschrieben und sind grün
-* [x] Integrationstests wurden geschrieben und sind grün
-* [x] Der Code wurde von Tech-Lead und PO reviewt
+// * [x] Unittests wurden geschrieben und sind grün
+// * [x] Integrationstests wurden geschrieben und sind grün
+* [x] Der Code wurde von Tech-Lead reviewt
 * [x] Dokumentation wurde aktualisiert (falls erforderlich)
 * [x] Keine bekannten Bugs
 * [x] in den Hauptbranch gemergt
@@ -257,4 +254,13 @@ _Unsere gesammelten Erkenntnisse aus den Sprints (wird laufend aktualisiert):_
 - *Review-Qualität:* Um mangelhafter Code-Prüfung entgegenzuwirken, ist ab sofort bei Pull Requests zwingend ein zweiter, dedizierter Reviewer mit alleinigem Fokus auf den Code notwendig.
 - *Terminplanung:* Kurzfristige Planungen ("Sonntags-Meetings") stören den Workflow. Für das nächste Semester wird die komplette Event-Planung (Reviews, Retrospektiven) direkt zu Beginn angesetzt.
 
-_Nächste Überprüfung: [nach Sprint 4] — Diese Charta wird regelmäßig in der Retrospektive aktualisiert._
+*Aus Sprint 4 (Weiterentwicklung & Design Impact):*
+
+- *Aktive Kommunikation:* Zu wenig Beteiligung in Meetings führt zu Monologen. Offene Fragen dürfen nicht bis zum nächsten Treffen aufgeschoben werden, sondern müssen direkt und zeitnah in Discord geklärt werden.
+- *Interne Abstimmung:* Zu wenige Fortschritts-Updates und fehlende Absprachen innerhalb des Dev-Teams begünstigen Merge-Konflikte. Engere Kommunikation mit den jeweiligen Arbeitspartnern ist essenziell.
+- *Verbindlichkeit & Tempo:* Deadlines (insbesondere eine 24-Stunden-Deadline für das Eintragen in Issues und Umfragen) müssen konsequenter eingehalten und das Backlog kontinuierlicher gepflegt werden, um das Arbeitstempo stabil zu halten.
+- *Repository-Hygiene:* Pull Requests brauchen zwingend Kommentare zur Nachvollziehbarkeit, und eigene Branches müssen sofort nach dem Merge gelöscht werden.
+- *Offene Aufgabenverteilung:* Die klare Aufgabenstruktur und eigenständige Selbsteinteilung funktionieren gut. Künftig sollen Aufgaben noch offener verteilt werden, damit alle – auch Scrum Master und PO – neue Bereiche ausprobieren können.
+
+
+_Nächste Überprüfung: [nach Sprint 5] — Diese Charta wird regelmäßig in der Retrospektive aktualisiert._

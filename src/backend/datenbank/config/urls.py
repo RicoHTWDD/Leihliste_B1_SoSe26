@@ -23,6 +23,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/inventory/', include('inventory.urls')),
     path('api/lending/', include('lending.urls')),
+    path('api/users/', include('users.urls')),
 ]
 
 # hochgeladene Bilder unter /media/... ausliefern (Vorschau im Frontend)

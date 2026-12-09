@@ -1,4 +1,11 @@
 """
-Adressen (Endpunkte) des Moduls users (Inhalt folgt, #14)
+Adressen (Endpunkte) des Moduls users (#14)
 """
-urlpatterns = []
+from django.urls import path
+
+from users.controller.views import RegistrierungView
+
+urlpatterns = [
+    # POST /api/users/registrierung/
+    path("registrierung/", RegistrierungView.as_view(), name="registrierung"),
+]

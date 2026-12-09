@@ -15,3 +15,28 @@
 
 * *Organisation & Dokumentation:*
   ** *Teamcharta:* Das Teamcharte muss angepasst werden und wird nöchste Woche.
+
+
+== Meeting 10.12.2026 (Sprint 5 – Weekly)
+:id: meeting10122026
+
+*Datum:* 10.12.2026  
+*Dauer:*  
+*Teilnehmende:* 
+
+=== Agenda
+. Probleme diese Woche
+. Plan für nächste Woche
+. Terminvergabe für die Abschlusspräsentation (Nuudel)
+. Sonstiges
+
+=== Beschlüsse & Ergebnisse
+
+* *1. Probleme diese Woche:*
+  ** [Hier eintragen]
+
+* *2. Plan für nächste Woche:*
+  ** [Hier eintragen]
+
+* *3. Sonstiges:*
+  ** [Hier eintragen]

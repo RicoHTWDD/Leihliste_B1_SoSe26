@@ -1,0 +1,274 @@
+= Testkonzept: {project-name} – Verifizierungsrisiken (#15)
+Vaad-git
+{localdatetime}
+include::../_includes/default-attributes.inc.adoc[]
+
+Dieser Entwurf zu Issue #206 betrachtet die E-Mail-Verifizierung von Nutzerkonten (User Story #15). Grundlage sind die Akzeptanzkriterien und die Soll-Modelle unter `docs/design-analysis/15/`. Die Bewertungen beziehen sich auf die geplante Umsetzung.
+
+---
+
+== Teststrategie
+
+Der Schwerpunkt liegt auf Unit-Tests der fachlichen Regeln und der Service-Logik. Integrationstests ergänzen diese, um die korrekte Kontoaktivierung und die Speicherung der Tokenänderungen zu prüfen. Die Darstellung und Bedienung der Verifizierung werden zusätzlich manuell im Browser getestet.
+
+=== Produktrisiken und Testschwerpunkte
+
+[cols="3,2,1,1,1,3",options="header"]
+|===
+| Produktrisiko | Betroffen | Wahrscheinlichkeit | Auswirkung | Risikostufe | Begründung und Annahmen
+
+| *R1 – Fehlerhafte Tokenvalidierung bei der Kontoaktivierung* +
+Wenn bei der Bestätigung eines Kontos die Gültigkeit oder der Verwendungszweck des übermittelten Tokens nicht korrekt geprüft wird, kann das Konto ohne gültigen Nachweis der E-Mail-Verifizierung aktiviert werden. Dadurch wird der vorgesehene Schutz vor Missbrauch für Nutzer und Betreiber beeinträchtigt.
+| #15: Gültigkeit und einmalige Verwendung; Sicherheit
+| mittel
+| hoch
+| hoch
+| Die Tokenvalidierung umfasst mehrere Bedingungen, insbesondere Ablaufzeit, Verwendungszweck, bisherigen Verbrauch und Kontostatus. Fehler bei diesen Prüfungen sind bei einer neuen Funktion plausibel. Annahme: Tokens sind eindeutig einem Nutzerkonto und einem Verwendungszweck zugeordnet.
+
+| *R2 – Fehlerhafte Invalidierung bei erneuter Linkanforderung* +
+Wenn ein neuer Verifizierungslink ausgestellt wird, ohne den bisherigen noch gültigen Token zu invalidieren, können mehrere Verifizierungslinks gleichzeitig gültig bleiben. Ein bereits weitergegebener Link könnte dann entgegen der vorgesehenen Sicherheitsregel weiterhin zur Aktivierung des betroffenen Kontos genutzt werden.
+| #15: Erneute Anforderung und Invalidierung alter Links; Sicherheit
+| mittel
+| hoch
+| hoch
+| Die erneute Anforderung erfordert zwei zusammengehörige Änderungen: die Invalidierung bisheriger Tokens und das Anlegen eines neuen Tokens. Werden diese nicht korrekt gespeichert, bleibt ein vorheriger Link nutzbar. Annahme: Pro Konto soll höchstens ein E-Mail-Verifizierungstoken gültig sein.
+|===
+
+==== Risiko R1 – Fehlerhafte Tokenvalidierung bei der Kontoaktivierung
+
+Testbedingung:: Bei der Einlösung eines Tokens werden seine Existenz, sein Verwendungszweck, seine Gültigkeitsdauer und sein bisheriger Verbrauch geprüft. Nur ein gültiger Token darf das zugehörige Konto im Status `VERIFIZIERUNG_AUSSTEHEND` aktivieren.
+
+Teststufe:: Unit-Tests für die Tokenprüfung in der Domäne und im Service. Ein ergänzender Integrationstest prüft, ob die erfolgreiche Aktivierung einschließlich Verifizierungsdatum und Tokenverbrauch korrekt gespeichert wird.
+
+Nachweis:: Es ist ein Testlauf vorgesehen, in dem unbekannte, abgelaufene, bereits verwendete und zweckfremde Tokens abgelehnt werden, ohne das Konto zu verändern. Bei einem gültigen Token werden Kontostatus, `verifiziert_am` und `verwendet_am` korrekt gesetzt. Der Nachweis gilt für die geprüften Token- und Kontozustände.
+
+==== Risiko R2 – Fehlerhafte Invalidierung bei erneuter Linkanforderung
+
+Testbedingung:: Bei erfolgreicher erneuter Anforderung wird ein neuer Token erstellt und der bisherige Token desselben Kontos als invalidiert gespeichert. Tokens anderer Konten oder für die Passwortzurücksetzung bleiben unverändert.
+
+Teststufe:: Unit-Test für die Ablaufsteuerung bei erneuter Anforderung. Ein Integrationstest prüft die tatsächliche Invalidierung und Neuerstellung in der Datenbank, da ein Mock diese Speicherung nicht nachweisen kann.
+
+Nachweis:: Ein noch gültiger Token wird durch eine erneute Anforderung ersetzt. In der Testdatenbank muss `invalidiert_am` beim bisherigen Token gesetzt sein; andere Tokens bleiben unverändert. Der bisherige Link wird abgelehnt, der neue funktioniert. Der Nachweis gilt für aufeinanderfolgende Anfragen, nicht für gleichzeitige Zugriffe.
+
+== Testarten
+
+=== Unit-Tests
+
+Unit-Tests prüfen einzelne Klassen oder Funktionen isoliert voneinander.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Ziel
+| Sicherstellung der korrekten Funktionsweise einzelner Komponenten in Isolation
+
+| Umfang
+| Funktionen der Verifizierung in Service und Domäne: Erstversand, Tokenvalidierung, Kontoaktivierung, erneute Anforderung und Lesen des Verifizierungsdatums.
+
+| Werkzeug
+| pytest gemäß #213
+
+| Mocking (Faken / Simulieren)
+| `unittest.mock` für Datenbankzugriffe und E-Mail-Versand
+
+| Abdeckungsziel
+| Jede Funktion mindestens einmal testen; relevante Erfolgs-, Fehler- und Grenzfälle abdecken (#213).
+
+| Ausführung
+| Lokal vor dem Pull Request
+|===
+
+=== Integrationstests
+
+Integrationstests prüfen das Zusammenspiel mehrerer Komponenten, z. B. Service und Datenbank.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Ziel
+| Sicherstellung des korrekten Zusammenspiels von API, Service und Datenbank.
+
+| Umfang
+| Zwei priorisierte Abläufe: erfolgreiche Kontoaktivierung und Invalidierung bei erneuter Linkanforderung.
+
+| Werkzeug
+| pytest mit Django-Anbindung (Vorschlag: pytest-django), DRF APIClient
+
+| Testdaten
+| Separate Testdatenbank mit Testkonten und Tokens in definierten Zuständen; kein realer E-Mail-Versand.
+
+| Ausführung
+| Lokal; später über die CI-Pipeline
+|===
+
+=== Optional: End-to-End-Tests (E2E)
+
+E2E-Tests simulieren echte Nutzerinteraktionen durch die gesamte Anwendung.
+
+//E2E-Tests sind optional und sollten erst betrachtet werden, wenn alle anderen Testarten ausreichend berücksichtigt wurden.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Ziel
+| Sicherstellung der wichtigsten Interaktionen aus Endnutzerperspektive
+
+| Umfang
+| Registrierung und anschließende Verifizierung
+
+| Werkzeug
+| Playwright (laut ADR-006 vorgesehen)
+
+| Ausführung
+| Vorerst manuell, da Playwright noch nicht eingerichtet ist.
+|===
+
+=== Manuelle Tests
+
+Hier werden Tests aufgeführt, die nicht oder noch nicht automatisiert werden.
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Ziel
+| Überprüfung von Usability, visueller Korrektheit und explorativem Testen
+
+| Umfang
+| Verifizierungslink öffnen, neuen Link anfordern und Erfolgsmeldungen sowie Fehlerhinweise prüfen. Die öffentliche Rückmeldung bei erneuter Anforderung soll keine Auskunft über bestehende Konten geben.
+
+| Vorgehen
+| Am laufenden System
+
+| Dokumentation
+| Testergebnisse im zugehörigen Issue
+|===
+
+Offene Frage:: Die Meldung bei doppelter Registrierung muss zwischen #14 und #15 abgestimmt werden.
+
+== Nicht getestet
+
+[cols="2,3", options="header"]
+|===
+| Bereich | Begründung
+
+| Externer SMTP-Dienst
+| Verfügbarkeit und Zustellbarkeit liegen außerhalb unseres direkten Einflusses. Der eigene Versandaufruf wird mit einem Mock geprüft.
+
+| Drittanbieter-Bibliotheken
+| Geprüft wird die korrekte Nutzung der Bibliotheken im eigenen Code, nicht ihre interne Implementierung.
+
+| Umfangreiche Sicherheits- und Lasttests
+| Der Aufwand überschreitet den Rahmen dieser Aufgabe. Nebenläufigkeit und zeitabhängige Informationslecks werden nicht vertieft untersucht.
+|===
+
+== Werkzeuge & Frameworks
+
+[cols="1,2,2", options="header"]
+|===
+| Werkzeug | Zweck | Dokumentation
+
+| pytest
+| Unit- und Integrationstests (Backend)
+| https://docs.pytest.org/
+
+| unittest.mock
+| Mocking von Abhängigkeiten in Unit-Tests
+| https://docs.python.org/3/library/unittest.mock.html
+
+| pytest-django (Vorschlag), DRF APIClient
+| Django- und API-Tests mit Testdatenbank
+| https://pytest-django.readthedocs.io/ +
+https://www.django-rest-framework.org/api-guide/testing/
+
+| Playwright
+| End-to-End-Tests im Browser
+| https://playwright.dev/
+
+| coverage.py
+| Messung der Testabdeckung
+| https://coverage.readthedocs.io/
+|===
+
+NOTE: pytest und Playwright sind in ADR-006 vorgesehen (Status: Vorgeschlagen), aber noch nicht eingerichtet. Die bestehenden Tests nutzen den Django-Testrunner. coverage.py ist bereits vorhanden.
+
+== Testabdeckung
+
+_Definiert die angestrebten Mindestwerte für die Testabdeckung._
+
+[cols="1,1,2", options="header"]
+|===
+| Schicht | Zielwert | Bemerkung
+
+| Service-Schicht und Domäne
+| Jede Funktion
+| Schwerpunkt auf den fachlichen Regeln und Zustandsübergängen der Verifizierung.
+
+| Persistenz-Schicht
+| kein eigener Zielwert
+| Speicherung der relevanten Status- und Tokenänderungen über Integrationstests.
+
+| Controller / API
+| kein eigener Zielwert
+| Die beiden priorisierten Abläufe werden über die API geprüft.
+
+| Frontend-Komponenten
+| kein eigener Zielwert
+| Vorerst manuelle Tests.
+|===
+
+NOTE: Prozentwerte zur Testabdeckung sind im Team noch festzulegen. Qualität der Tests ist wichtiger als der Prozentwert.
+
+== Integration in den Entwicklungsprozess
+
+=== Ausführung der Tests
+==== Lokale Entwicklung
+[source,bash]
+----
+# Bestehende Django-Tests ausführen
+docker compose exec backend python manage.py test
+
+# Testabdeckung prüfen
+docker compose exec backend coverage run manage.py test
+docker compose exec backend coverage report
+----
+
+Nach Einrichtung von pytest können die neuen Tests mit `python -m pytest` im Backend ausgeführt werden.
+
+==== CI-Pipeline
+
+GitHub Actions ist gemäß ADR-005 vorgesehen. Bis zur Einrichtung der Testpipeline werden die Tests lokal ausgeführt.
+
+=== Definition of Done
+
+//Bitte anpassen und nur das aufnehmen, was tatsächlich auch durchgeführt wird.
+Für die Verifizierung sind folgende Testkriterien vorgesehen:
+
+* [ ] Alle bestehenden Tests sind grün
+* [ ] Modultests zu #213 sind geschrieben und erfolgreich
+* [ ] Die Modultests wurden vom Techlead reviewed
+* [ ] Die Funktionalität wurde im Staging-System getestet
+* [ ] Keine bekannten Bugs sind offen
+
+Die allgemeine Definition of Done steht in der link:../team/teamcharter.adoc[Teamcharta].
+
+== Fehlerbehandlung & Bugtracking
+
+[cols="1,3", options="header"]
+|===
+| Aspekt | Beschreibung
+
+| Wo werden Bugs erfasst?
+| GitHub Issues mit der Vorlage „Bug Report“ und Label `bug`
+
+| Priorisierung
+| Nach Schweregrad; Priorität mit dem Product Owner abstimmen
+
+| Reproduzierbarkeit
+| Reproduktionsschritte, erwartetes und tatsächliches Verhalten sowie Testumgebung dokumentieren. Keine personenbezogenen Daten oder Tokens in Belegen.
+|===
+
+_Dieses Testkonzept wird bei Bedarf aktualisiert — insbesondere wenn neue Testarten eingeführt, Werkzeuge gewechselt oder Abdeckungsziele angepasst werden._

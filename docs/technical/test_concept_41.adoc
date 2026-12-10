@@ -1,0 +1,118 @@
+= Testkonzept: Issue 41. Persönliche Ausleihhistorie anzeigen
+
+include::../_includes/default-attributes.inc.adoc[]
+---
+
+== Teststrategie
+
+Die Historie zeigt Nina ihre eigenen Ausleihen in den Bereichen „Aktuelle“ und „Vergangene Ausleihen“.
+Wichtig ist, dass nur eigene Ausleihen erscheinen und dass sie im richtigen Bereich stehen.
+Das zeigt sich erst, wenn Anmeldung, Endpunkt und Datenbank zusammenarbeiten. Darum ist der Integrationstest über die API der wichtigste Test.
+Die Einteilung in die Bereiche prüfen wir zusätzlich mit Unit-Tests ohne Datenbank.
+Die Anzeige im Browser prüfen wir manuell.
+
+NOTE: Auf `main` gibt es noch kein Modell `Ausleihe` und keinen Endpunkt für die Historie. Endpunkt und Feldnamen sind ein Entwurf.
+
+== Produktrisiken und Testschwerpunkte
+
+[cols="3,2,1,1,1,3",options="header"]
+|===
+|Produktrisiko |Betroffen |Wahrscheinlichkeit |Auswirkung |Risikostufe |Begründung und Annahmen
+
+|*A: Fremde Ausleihen sichtbar.* Wenn der Endpunkt nicht auf den angemeldeten Nutzer filtert, sieht Nina Ausleihen anderer Nutzer.
+|#41 (AK 1), Sicherheit
+|hoch (momentan)
+|hoch
+|hoch
+|Auf `main` verlangt kein Endpunkt eine Anmeldung. Der vorhandene `AusleihanfrageViewSet` erlaubt den Filter `?nutzer=<id>`. Annahme: Der Nutzer wird nur aus der Anmeldung bestimmt.
+
+|*B: Falscher Bereich.* Wenn eine Ausleihe im falschen Bereich steht, sieht Nina einen falschen Stand.
+|#41 (AK 2, 3), Funktionale Richtigkeit
+|mittel
+|mittel
+|mittel
+|Die AK ordnen nach dem Rückgabedatum. Eine stornierte Ausleihe hat keins und stünde unter „Aktuelle“. Das Datenbankmodell kennt den Status `ueberfaellig`, das logische Modell leitet ihn nur ab. Annahme: überfällige Ausleihen bleiben unter „Aktuelle“.
+
+|*C: Fehler bei fehlendem Zustand.* Wenn Zustandsangaben fehlen, bricht der Endpunkt ab und Nina sieht keine Historie.
+|#41 (AK 6), Zuverlässigkeit
+|mittel
+|mittel
+|mittel
+|AK 6 verlangt den Zustand nur, „sofern hinterlegt“. Annahme: Es gibt Ausleihen ohne Zustandsprotokoll.
+|===
+
+=== Risiko A – Fremde Ausleihen sichtbar
+
+Testbedingung:: Aufruf der Historie ohne Anmeldung, als Max und als Max mit `?nutzer=<id von Nina>`. Die Antwort enthält nie Ausleihen von Nina.
+
+Teststufe:: Integrationstest über die API mit Testdatenbank. Ob der Endpunkt filtert, zeigt nur das Zusammenspiel mit der Datenbank.
+
+Nachweis:: Für das Sprint Review: Ohne Anmeldung erwarten wir HTTP 401 oder 403. Als Max erwarten wir nur Ausleihen von Max, auch mit dem Parameter.
+
+=== Risiko B – Falscher Bereich
+
+Testbedingung:: Ausleihen von Nina ohne Rückgabedatum, überfällig, mit Rückgabedatum und storniert. Jede steht in genau einem Bereich, mit Rückgabedatum nie unter „Aktuelle“.
+
+Teststufe:: Unit-Test für die Einteilung (Werte rein, Bereich raus), dazu ein Integrationstest mit echten Datensätzen.
+
+Nachweis:: Für das Sprint Review: Ausleihen in allen vier Zuständen, erwartet wird die Einteilung aus der Testbedingung.
+
+Offene Frage:: Wo steht eine stornierte Ausleihe? Das klären wir mit dem Product Owner.
+
+=== Risiko C – Fehler bei fehlendem Zustand
+
+Testbedingung:: Vergangene Ausleihen mit beiden, einem und keinem Zustandsprotokoll. Der Endpunkt antwortet immer mit HTTP 200, fehlende Angaben sind leer.
+
+Teststufe:: Integrationstest über die API.
+
+Nachweis:: Für das Sprint Review: Drei vergangene Ausleihen mit unterschiedlich vielen Protokollen, erwartet wird HTTP 200 und keine Fehlermeldung in der Oberfläche.
+
+== Testarten
+
+[cols="1,3", options="header"]
+|===
+| Testart | Beschreibung
+
+| Unit-Tests
+| Einteilung in aktuell und vergangen, Sortierung (AK 7, 8). `SimpleTestCase`, ohne Datenbank.
+
+| Integrationstests
+| Endpunkt der Historie mit Nina und Max (`TestCase`, `APIClient`, Testdatenbank). Ausleihen werden direkt über die Modelle angelegt. Vorbild: `MitTestdaten` in `inventory/tests.py`.
+
+| E2E-Tests
+| Keine in Sprint 5, im Frontend gibt es kein Testwerkzeug.
+
+| Manuelle Tests
+| Aufbau der Seite, Hinweise bei leeren Bereichen (AK 9, 10), Anzeige fehlender Zustände. Am laufenden System mit Docker Compose.
+|===
+
+== Nicht getestet
+
+[cols="2,3", options="header"]
+|===
+| Bereich | Begründung
+
+|Erfassen von Übergabe und Rückgabe
+|Gehört zu anderen Stories. Die Tests legen Ausleihen direkt an.
+
+|Anmeldung (#16)
+|Wird dort getestet. Wir prüfen nur, dass die Historie sie verlangt.
+
+|Rechte nach Rollen, Leistung bei vielen Ausleihen
+|In Sprint 5 nicht umgesetzt bzw. nicht erwartet.
+|===
+
+== Werkzeuge & Frameworks
+
+Django-Testrunner mit `unittest`, `APIClient` des Django REST Framework, coverage.py.
+
+[source,bash]
+----
+docker compose exec backend python manage.py test lending
+----
+
+== Definition of Done
+
+* [ ] Unittests wurden geschrieben und sind grün
+* [ ] Integrationstests wurden geschrieben und sind grün
+* [ ] Test ohne Anmeldung und Test als anderer Nutzer vorhanden

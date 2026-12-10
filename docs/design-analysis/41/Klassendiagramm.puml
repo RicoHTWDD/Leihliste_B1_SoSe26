@@ -2,42 +2,28 @@
 skinparam classAttributeIconSize 0
 
 class Nutzer {
-  - id : int
-  - name : String
-}
-
-class Gegenstand {
-  - id : int
-  - bezeichnung : String
+  name
+  email
 }
 
 class Ausleihe {
-  - id : int
-  - ausleihdatum : Date
-  - geplantesEnddatum : Date
-  - rueckgabedatum : Date [0..1]
-  - status : Ausleihstatus
+  ausleihdatum
+  faelligkeitsdatum
+  rueckgabedatum [0..1]
+  ausleihstatus
 }
 
-enum Ausleihstatus {
-  AKTIV
-  UEBERFAELLIG
-  ZURUECKGEGEBEN
+class Gegenstand {
+  bezeichnung
+  inventarnummer
 }
 
 class Zustandsprotokoll {
-  - zustandVorAusleihe : String [0..1]
-  - zustandNachRueckgabe : String [0..1]
+  typ (Übergabe / Rückgabe)
+  zustand
 }
 
-class AusleihhistorieService {
-  + getAktuelle(nutzerId : int) : List<Ausleihe>
-  + getVergangene(nutzerId : int) : List<Ausleihe>
-}
-
-Nutzer "1" -- "0..*" Ausleihe : tätigt >
-Ausleihe "0..*" -- "1" Gegenstand : betrifft >
-Ausleihe --> Ausleihstatus
-Ausleihe "1" *-- "0..1" Zustandsprotokoll
-AusleihhistorieService ..> Ausleihe : liest
+Nutzer "1" -- "0..*" Ausleihe : leiht aus
+Ausleihe "0..*" -- "1" Gegenstand : betrifft (Exemplar)
+Ausleihe "1" -- "0..2" Zustandsprotokoll : vorher / nachher
 @enduml

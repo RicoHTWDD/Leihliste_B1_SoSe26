@@ -15,3 +15,35 @@
 
 * *Organisation & Dokumentation:*
   ** *Teamcharta:* Das Teamcharte muss angepasst werden und wird nöchste Woche.
+
+
+== Meeting 10.12.2026 (Sprint 5 – Weekly)
+:id: meeting10122026
+
+*Datum:* 10.12.2026  
+*Dauer:* 15min
+*Teilnehmende:* Jevan, Julius, Justin, Til
+
+=== Agenda
+. Probleme diese Woche
+. Plan für nächste Woche
+. Terminvergabe für die Abschlusspräsentation (Nuudel)
+. Sonstiges
+
+=== Beschlüsse & Ergebnisse
+
+* *1. Probleme diese Woche:*
+  ** Unit Tests sind noch unvollständig:
+- extra Zeit bis Samstag
+
+* *2. Plan für nächste Woche:*
+  ** Backend-Devs:
+- Implementieren von 1,5 Tasks(Schwerpunkt erstmal auf Kritisch/Hoch) pro Dev
+  ** Frontend-Dev:
+- Implementieren von 3 Tasks(Schwerpunkt erstmal auf Kritisch/Hoch)
+  ** Techlead:
+- Software mit dem Server verknüpfen
+
+* *3. Sonstiges:*
+  ** Wollen wir das Runbook und den Release Bericht etwas früher erstellen?
+-   Runbook und den Release Bericht werden in den ersten beiden Wochen von Sprint 6 erstellt.

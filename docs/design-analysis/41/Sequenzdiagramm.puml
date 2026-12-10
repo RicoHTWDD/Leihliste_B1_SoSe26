@@ -1,27 +1,50 @@
-@startuml
-actor Nina
-participant UI
-participant Auth
+@startuml Sequenzdiagramm
+title Ablauf #41: Nina öffnet ihre Ausleihhistorie
+
+skinparam shadowing false
+skinparam noteBackgroundColor #FFFDE7
+skinparam noteBorderColor #9E9D24
+
+actor "Nina Nutzerin" as Nina
+participant "Frontend\n(Ausleihhistorie-Seite)" as UI
+participant "AusleihhistorieView" as View
+participant "Anmeldung\n(Session)" as Auth
 participant "AusleihhistorieService" as Service
-database DB
+database "Datenbank" as DB
 
 Nina -> UI : Ausleihhistorie öffnen
-UI -> Auth : angemeldet?
-Auth --> UI : nutzerId
+UI -> View : GET /api/lending/ausleihen/historie/\n(Session-Cookie)
 
-UI -> Service : getAktuelle(nutzerId)
-Service -> DB : Ausleihen des Nutzers,\nRückgabedatum leer,\nsortiert nach Enddatum ASC
-DB --> Service : Liste
-Service --> UI : aktuelle Ausleihen
+View -> Auth : angemeldeten Nutzer ermitteln
+alt nicht angemeldet / Sitzung abgelaufen
+  Auth --> View : kein Nutzer
+  View --> UI : 401 Unauthorized
+  UI --> Nina : Weiterleitung zur Login-Seite
+else angemeldet
+  Auth --> View : nutzer
+  View -> Service : aktuelle(nutzer)
+  Service -> DB : Ausleihen WHERE nutzer = :nutzer\nAND tatsaechliches_rueckgabedatum IS NULL\nORDER BY faelligkeitsdatum ASC
+  DB --> Service : aktuelle Ausleihen
+  View -> Service : vergangene(nutzer)
+  Service -> DB : Ausleihen WHERE nutzer = :nutzer\nAND tatsaechliches_rueckgabedatum IS NOT NULL\nORDER BY tatsaechliches_rueckgabedatum DESC
+  DB --> Service : vergangene Ausleihen\n(mit Zustandsprotokollen, falls vorhanden)
+  View --> UI : 200 { aktuelle: [...], vergangene: [...] }
 
-UI -> Service : getVergangene(nutzerId)
-Service -> DB : Ausleihen des Nutzers,\nRückgabedatum gesetzt,\nsortiert nach Rückgabedatum DESC
-DB --> Service : Liste
-Service --> UI : vergangene Ausleihen
-
-alt Liste leer
-  UI --> Nina : Hinweis im jeweiligen Bereich
-else Liste gefüllt
-  UI --> Nina : Ausleihen im jeweiligen Bereich
+  alt Liste "aktuelle" leer
+    UI --> Nina : Bereich „Aktuelle Ausleihen“ mit Hinweis (AK 9)
+  else Liste "aktuelle" gefüllt
+    UI --> Nina : Bereich „Aktuelle Ausleihen“ mit Ausleihen
+  end
+  alt Liste "vergangene" leer
+    UI --> Nina : Bereich „Vergangene Ausleihen“ mit Hinweis (AK 10)
+  else Liste "vergangene" gefüllt
+    UI --> Nina : Bereich „Vergangene Ausleihen“ mit Ausleihen\n(zusätzlich Rückgabedatum und Zustand vorher/nachher, soweit vorhanden)
+  end
 end
+
+note over View, Service
+  Annahmen: Endpunktname und eine gemeinsame Antwort mit beiden Listen
+  sind Entwurf (im Code noch nicht vorhanden). Die Anmeldung wird in #16 umgesetzt.
+end note
+
 @enduml

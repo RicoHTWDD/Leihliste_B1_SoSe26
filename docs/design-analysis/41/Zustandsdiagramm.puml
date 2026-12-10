@@ -1,7 +1,13 @@
 @startuml
 [*] --> Aktiv : Ausleihe beginnt
-Aktiv --> Ueberfaellig : Enddatum überschritten
+Aktiv --> Ueberfaellig : Fälligkeitsdatum überschritten
 Aktiv --> Zurueckgegeben : Rückgabe erfasst
 Ueberfaellig --> Zurueckgegeben : Rückgabe erfasst
+Aktiv --> Storniert : storniert
 Zurueckgegeben --> [*]
+Storniert --> [*]
+
+note right of Aktiv : Bereich "Aktuelle Ausleihen"\n(auch Ueberfaellig)
+note right of Zurueckgegeben : Bereich "Vergangene Ausleihen"
+note right of Storniert : offen: welcher Bereich?
 @enduml

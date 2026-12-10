@@ -21,8 +21,8 @@
 :id: meeting10122026
 
 *Datum:* 10.12.2026  
-*Dauer:*  
-*Teilnehmende:* 
+*Dauer:* 15min
+*Teilnehmende:* Jevan, Julius, Justin, Til
 
 === Agenda
 . Probleme diese Woche
@@ -33,10 +33,17 @@
 === Beschlüsse & Ergebnisse
 
 * *1. Probleme diese Woche:*
-  ** [Hier eintragen]
+  ** Unit Tests sind noch unvollständig:
+- extra Zeit bis Samstag
 
 * *2. Plan für nächste Woche:*
-  ** [Hier eintragen]
+  ** Backend-Devs:
+- Implementieren von 1,5 Tasks(Schwerpunkt erstmal auf Kritisch/Hoch) pro Dev
+  ** Frontend-Dev:
+- Implementieren von 3 Tasks(Schwerpunkt erstmal auf Kritisch/Hoch)
+  ** Techlead:
+- Software mit dem Server verknüpfen
 
 * *3. Sonstiges:*
-  ** [Hier eintragen]
+  ** Wollen wir das Runbook und den Release Bericht etwas früher erstellen?
+-   Runbook und den Release Bericht werden in den ersten beiden Wochen von Sprint 6 erstellt.

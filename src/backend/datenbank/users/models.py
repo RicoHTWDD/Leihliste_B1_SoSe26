@@ -14,6 +14,11 @@ class Kontostatus(models.TextChoices):
     GELOESCHT = 'geloescht', 'Gelöscht'
 
 
+class Tokentyp(models.TextChoices):
+    EMAIL_VERIFIZIERUNG = 'email_verifizierung', 'E-Mail-Verifizierung'
+    PASSWORT_ZURUECKSETZEN = 'passwort_zuruecksetzen', 'Passwort zurücksetzen'
+
+
 class Nutzer(models.Model):
     # Jeder Nutzer gehört zu einer Organisation
     organisation = models.ForeignKey(
@@ -38,6 +43,7 @@ class Nutzer(models.Model):
         choices=Kontostatus.choices,
         default=Kontostatus.VERIFIZIERUNG_AUSSTEHEND
     )
+    verifiziert_am = models.DateTimeField(null=True, blank=True)
     erstellt_am = models.DateTimeField(auto_now_add=True)
     aktualisiert_am = models.DateTimeField(auto_now=True)
     is_seed = models.BooleanField(default=False)
@@ -54,3 +60,23 @@ class Nutzer(models.Model):
 
     def __str__(self):
         return f"{self.vollstaendiger_name} ({self.email})"
+
+
+class AuthToken(models.Model):
+    nutzer = models.ForeignKey(
+        Nutzer,
+        on_delete=models.CASCADE,
+        related_name='auth_tokens'
+    )
+    token_typ = models.CharField(
+        max_length=30,
+        choices=Tokentyp.choices
+    )
+    token_hash = models.CharField(max_length=64, unique=True)
+    gueltig_bis = models.DateTimeField()
+    verwendet_am = models.DateTimeField(null=True, blank=True)
+    invalidiert_am = models.DateTimeField(null=True, blank=True)
+    erstellt_am = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'auth_token'

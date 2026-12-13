@@ -5,3 +5,5 @@ django-filter>=23.5 # Drittanbieter‑Paket für Django, das die Erstellung von 
 django-cors-headers # Erlaubt React Frontend auf Django zuzugreifen — ohne das blockiert der Browser alle Anfragen
 coverage>=7.0 # um zu sehen welche Teile des Codes getestet werden und welche nicht
 Pillow>=10.0 # Bilder verarbeiten – nötig für das Bild am Exemplar (#33)
+pytest # Framework für automatisierte Tests
+pytest-django # Django-Anbindung für pytest

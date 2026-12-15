@@ -1,135 +1,155 @@
 """
-Modultests für die Domäne der Registrierung (#14) – users/domaene/regeln.py
+Modultests: Domäne der Registrierung – users/domaene/regeln.py
 
-Teststufe Modultest: reine Regeln, ohne Datenbank und ohne Netzwerk
-(SimpleTestCase legt keine Testdatenbank an und ist deshalb schnell).
-Abgedeckt laut Testkonzept: Formularregeln (Pflichtfelder, Passwortregeln,
-Passwortbestätigung) und der Domänenteil von Risiko D (doppelte E-Mail).
-
-Ausführen:  docker compose exec backend python manage.py test users
+Teststufe:   Modultest – reine Regeln, ohne Datenbank, ohne Netzwerk (schnell, isoliert).
+Testbasis:   Akzeptanzkriterien #14, Antworten des PO, Teamentscheidung Sonderzeichenliste.
+Verfahren:   Äquivalenzklassen (je Regel gültig / ungültig, ungültige einzeln)
+             und Grenzwertanalyse (2-Wert-Variante an der Passwortlänge 9 | 10).
+Erwartungen: stehen als feste Werte aus der Testbasis im Test, nicht aus dem Code übernommen.
 """
-from django.test import SimpleTestCase
+import pytest
 
-from users.domaene import regeln
-from users.domaene.regeln import RegelVerstoss
+from users.domaene.regeln import (
+    RegelVerstoss,
+    email_normalisieren,
+    passwort_maengel,
+    pruefe_email_frei,
+    pruefe_registrierung,
+)
 
-# Gültige Eingabe, von der jeder Test nur das ändert, was er prüft
-GUELTIG = {
-    "vollstaendiger_name": "Nina Nutzerin",
-    "email": "nina@example.de",
-    "passwort": "Sicher!2026x",
-    "passwort_bestaetigung": "Sicher!2026x",
-}
-
-
-def mit(**aenderungen):
-    """Kopie von GUELTIG mit geänderten Feldern."""
-    return {**GUELTIG, **aenderungen}
+PFLICHTFELD = "Dieses Feld ist ein Pflichtfeld."
+PASSWOERTER_VERSCHIEDEN = "Die Passwörter stimmen nicht überein."
+EMAIL_VERGEBEN = "Diese E-Mail-Adresse ist bereits registriert."
+SONDERZEICHEN = "!@#$%^&*()-_=+?.,;:"  # Teamentscheidung, gleich im Frontend
 
 
-def mit_passwort(passwort):
-    """Gültige Eingabe, Passwort und Bestätigung gleich gesetzt."""
-    return mit(passwort=passwort, passwort_bestaetigung=passwort)
+def fehler_von(daten):
+    """Act: Regel aufrufen und die Feldfehler zurückgeben ({} = keine Fehler)."""
+    try:
+        pruefe_registrierung(daten)
+    except RegelVerstoss as verstoss:
+        return verstoss.feldfehler
+    return {}
 
 
-class RegelTestBasis(SimpleTestCase):
-    def assertVerstoss(self, daten, *felder):
-        """Erwartet einen RegelVerstoss genau für die genannten Felder; gibt die Fehler zurück."""
-        with self.assertRaises(RegelVerstoss) as kontext:
-            regeln.pruefe_registrierung(daten)
-        self.assertEqual(set(kontext.exception.feldfehler), set(felder))
-        return kontext.exception.feldfehler
+# ---------------------------------------------------------------- gültige Klasse
 
-    def assertKeinVerstoss(self, daten):
-        try:
-            regeln.pruefe_registrierung(daten)
-        except RegelVerstoss as fehler:
-            self.fail(f"Unerwarteter Regelverstoß: {fehler.feldfehler}")
+def test_gueltige_eingabe_wird_angenommen(eingabe):
+    assert fehler_von(eingabe) == {}
 
 
-class GueltigeEingabeTest(RegelTestBasis):
-    def test_gueltige_eingabe_wird_angenommen(self):
-        self.assertKeinVerstoss(GUELTIG)
-
-    def test_telefonnummer_ist_optional(self):
-        self.assertKeinVerstoss(mit(telefonnummer=""))
-        self.assertKeinVerstoss(mit(telefonnummer="0351 123456"))
+@pytest.mark.parametrize("telefonnummer", [None, "", "0351 123456"])
+def test_telefonnummer_ist_optional(eingabe, telefonnummer):
+    eingabe["telefonnummer"] = telefonnummer
+    assert fehler_von(eingabe) == {}
 
 
-class PflichtfelderTest(RegelTestBasis):
-    def test_alle_felder_leer_meldet_jedes_pflichtfeld(self):
-        fehler = self.assertVerstoss({}, *regeln.PFLICHTFELDER)
-        for feld in regeln.PFLICHTFELDER:
-            self.assertEqual(fehler[feld], regeln.MELDUNG_PFLICHTFELD)
+# ---------------------------------------------------------------- Pflichtfelder
+# Äquivalenzklassen je Pflichtfeld: vorhanden (gültig) | fehlt | leer | nur Leerzeichen (ungültig)
 
-    def test_nur_leerzeichen_zaehlt_als_leer(self):
-        self.assertVerstoss(mit(vollstaendiger_name="   "), "vollstaendiger_name")
-
-    def test_jedes_pflichtfeld_einzeln(self):
-        for feld in regeln.PFLICHTFELDER:
-            with self.subTest(feld=feld):
-                daten = dict(GUELTIG)
-                del daten[feld]
-                self.assertVerstoss(daten, feld)
+PFLICHTFELDER = ["vollstaendiger_name", "email", "passwort", "passwort_bestaetigung"]
 
 
-class PasswortRegelnTest(RegelTestBasis):
-    def test_grenzwert_9_zeichen_wird_abgelehnt(self):
-        fehler = self.assertVerstoss(mit_passwort("Abcdefg1!"), "passwort")  # 9 Zeichen
-        self.assertIn("mindestens 10 Zeichen", fehler["passwort"])
+@pytest.mark.parametrize("feld", PFLICHTFELDER)
+@pytest.mark.parametrize("wert", ["FEHLT", "", "   "], ids=["fehlt", "leer", "nur_leerzeichen"])
+def test_jedes_pflichtfeld_einzeln(eingabe, feld, wert):
+    if wert == "FEHLT":
+        del eingabe[feld]
+    else:
+        eingabe[feld] = wert
 
-    def test_grenzwert_10_zeichen_wird_angenommen(self):
-        self.assertKeinVerstoss(mit_passwort("Abcdefgh1!"))  # 10 Zeichen
+    fehler = fehler_von(eingabe)
 
-    def test_je_eine_fehlende_zeichenart(self):
-        faelle = {
-            "einen Großbuchstaben": "abcdefgh1!",
-            "einen Kleinbuchstaben": "ABCDEFGH1!",
-            "eine Ziffer": "Abcdefghi!",
-            "ein Sonderzeichen": "Abcdefghi1",
-        }
-        for mangel, passwort in faelle.items():
-            with self.subTest(mangel=mangel):
-                fehler = self.assertVerstoss(mit_passwort(passwort), "passwort")
-                self.assertIn(mangel, fehler["passwort"])
-
-    def test_sonderzeichen_ausserhalb_der_liste_zaehlt_nicht(self):
-        for zeichen in ("~", "€", " ", "ä"):
-            with self.subTest(zeichen=repr(zeichen)):
-                self.assertVerstoss(mit_passwort(f"Abcdefghi1{zeichen}"), "passwort")
-
-    def test_jedes_sonderzeichen_der_liste_zaehlt(self):
-        for zeichen in regeln.SONDERZEICHEN:
-            with self.subTest(zeichen=zeichen):
-                self.assertKeinVerstoss(mit_passwort(f"Abcdefghi1{zeichen}"))
+    assert fehler[feld] == PFLICHTFELD
+    # ungültige Klasse einzeln: kein Folgefehler an einem anderen Feld
+    assert set(fehler) == {feld}
 
 
-class PasswortBestaetigungTest(RegelTestBasis):
-    def test_verschiedene_passwoerter_werden_abgelehnt(self):
-        fehler = self.assertVerstoss(mit(passwort_bestaetigung="Anders!2026x"), "passwort_bestaetigung")
-        self.assertEqual(fehler["passwort_bestaetigung"], regeln.MELDUNG_PASSWOERTER_VERSCHIEDEN)
-
-    def test_bestaetigung_wird_nicht_geprueft_wenn_passwort_ungueltig(self):
-        # Nur eine Meldung am Passwort, keine zusätzliche an der Bestätigung
-        self.assertVerstoss(mit(passwort="kurz", passwort_bestaetigung="anders"), "passwort")
+def test_alle_pflichtfelder_leer_melden_jedes_feld():
+    assert fehler_von({}) == {feld: PFLICHTFELD for feld in PFLICHTFELDER}
 
 
-class EmailRegelnTest(SimpleTestCase):
-    """Domänenteil von Risiko D: gleiche E-Mail in anderer Schreibweise."""
+# ---------------------------------------------------------------- Passwortregeln (PO)
+# Länge: Klassen < 10 (ungültig) | >= 10 (gültig); Grenzwerte 9 und 10
 
-    def test_email_wird_klein_und_ohne_rand_leerzeichen_normalisiert(self):
-        self.assertEqual(regeln.email_normalisieren("  Nina@Example.DE "), "nina@example.de")
+@pytest.mark.parametrize("passwort, gueltig", [
+    ("Ab1!", False),            # Vertreter: deutlich zu kurz
+    ("Abcdefg1!", False),       # Grenzwert: 9 Zeichen
+    ("Abcdefgh1!", True),       # Grenzwert: 10 Zeichen
+    ("Abcdefghijklmn1!", True), # Vertreter: lang genug
+])
+def test_passwortlaenge(eingabe, passwort, gueltig):
+    eingabe["passwort"] = eingabe["passwort_bestaetigung"] = passwort
+    assert ("passwort" not in fehler_von(eingabe)) is gueltig
 
-    def test_unterschiedliche_schreibweisen_ergeben_dieselbe_email(self):
-        self.assertEqual(
-            regeln.email_normalisieren("Nina@Example.de"),
-            regeln.email_normalisieren("nina@example.de"),
-        )
 
-    def test_vergebene_email_wird_abgelehnt(self):
-        with self.assertRaises(RegelVerstoss) as kontext:
-            regeln.pruefe_email_frei(True)
-        self.assertEqual(kontext.exception.feldfehler, {"email": regeln.MELDUNG_EMAIL_VERGEBEN})
+# Zeichenarten: je eine ungültige Klasse einzeln (genau eine Zeichenart fehlt)
+@pytest.mark.parametrize("passwort, fehlend", [
+    ("abcdefgh1!", "einen Großbuchstaben"),
+    ("ABCDEFGH1!", "einen Kleinbuchstaben"),
+    ("Abcdefghi!", "eine Ziffer"),
+    ("Abcdefghi1", "ein Sonderzeichen"),
+])
+def test_je_eine_fehlende_zeichenart(eingabe, passwort, fehlend):
+    eingabe["passwort"] = eingabe["passwort_bestaetigung"] = passwort
+    meldung = fehler_von(eingabe)["passwort"]
+    assert fehlend in meldung
 
-    def test_freie_email_wird_angenommen(self):
-        regeln.pruefe_email_frei(False)  # darf keinen Fehler werfen
+
+def test_mehrere_maengel_werden_gemeinsam_gemeldet():
+    assert passwort_maengel("abc") == [
+        "mindestens 10 Zeichen",
+        "einen Großbuchstaben",
+        "eine Ziffer",
+        f"ein Sonderzeichen ({SONDERZEICHEN})",
+    ]
+
+
+def test_passwort_ohne_maengel():
+    assert passwort_maengel("Sicher!2026x") == []
+
+
+@pytest.mark.parametrize("zeichen", list(SONDERZEICHEN))
+def test_jedes_sonderzeichen_der_liste_zaehlt(eingabe, zeichen):
+    eingabe["passwort"] = eingabe["passwort_bestaetigung"] = f"Abcdefghi1{zeichen}"
+    assert fehler_von(eingabe) == {}
+
+
+@pytest.mark.parametrize("zeichen", ["~", "€", " ", "ä", "§"])
+def test_zeichen_ausserhalb_der_liste_zaehlt_nicht(eingabe, zeichen):
+    eingabe["passwort"] = eingabe["passwort_bestaetigung"] = f"Abcdefghi1{zeichen}"
+    assert "ein Sonderzeichen" in fehler_von(eingabe)["passwort"]
+
+
+# ---------------------------------------------------------------- Passwortbestätigung
+
+def test_verschiedene_passwoerter_werden_abgelehnt(eingabe):
+    eingabe["passwort_bestaetigung"] = "Anders!2026x"
+    assert fehler_von(eingabe) == {"passwort_bestaetigung": PASSWOERTER_VERSCHIEDEN}
+
+
+def test_bestaetigung_nicht_geprueft_wenn_passwort_ungueltig(eingabe):
+    eingabe["passwort"], eingabe["passwort_bestaetigung"] = "kurz", "anders"
+    assert set(fehler_von(eingabe)) == {"passwort"}
+
+
+# ---------------------------------------------------------------- E-Mail (Risiko D, Domänenteil)
+
+@pytest.mark.parametrize("eingegeben, erwartet", [
+    ("nina@example.de", "nina@example.de"),     # schon normalisiert
+    ("Nina@Example.DE", "nina@example.de"),     # Großbuchstaben
+    ("  nina@example.de ", "nina@example.de"),  # Leerzeichen am Rand
+    (None, ""),                                  # kein Wert
+])
+def test_email_normalisieren(eingegeben, erwartet):
+    assert email_normalisieren(eingegeben) == erwartet
+
+
+def test_vergebene_email_wird_abgelehnt():
+    with pytest.raises(RegelVerstoss) as verstoss:
+        pruefe_email_frei(True)
+    assert verstoss.value.feldfehler == {"email": EMAIL_VERGEBEN}
+
+
+def test_freie_email_wird_angenommen():
+    pruefe_email_frei(False)  # darf keinen Fehler werfen

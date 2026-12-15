@@ -3,9 +3,8 @@
 #
 # Bei jedem Push und jedem Pull Request startet GitHub eine leere Linux-Maschine,
 # daneben eine MariaDB (wie im Betrieb, wichtig für Risiko D „doppelte E-Mail“),
-# installiert die Python-Pakete und führt nur die Tests aus users/tests/ aus
-# (Modul-, Integrations- und Systemtests der Registrierung).
-# Schlägt ein Test fehl, wird der Lauf rot und im Pull Request angezeigt.
+# installiert die Python-Pakete und führt mit pytest nur die Tests aus users/tests/ aus
+# (Modul- und Integrationstests der Registrierung), inklusive Zweigüberdeckung.
 
 name: Tests #14 Registrierung
 
@@ -40,7 +39,7 @@ jobs:
         working-directory: src/backend/datenbank
 
     # Zugangsdaten für Django (settings.py liest DB_*).
-    # root, damit Django die Testdatenbank selbst anlegen darf (kein GRANT nötig).
+    # root, damit pytest-django die Testdatenbank selbst anlegen darf (kein GRANT nötig).
     env:
       DB_NAME: leihliste
       DB_USER: root
@@ -68,5 +67,5 @@ jobs:
       - name: Fehlende Migrationen erkennen (nur users)
         run: python manage.py makemigrations users --check --dry-run
 
-      - name: Tests der Registrierung ausführen (#14)
-        run: python manage.py test users -v 2
+      - name: Tests der Registrierung mit pytest ausführen (#14)
+        run: pytest users -v --cov=users --cov-report=term-missing

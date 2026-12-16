@@ -12,6 +12,7 @@ import { apiRequest } from './utils/inventarApi.js'
 
 const ExemplarFormular = lazy(() => import('./pages/ExemplarFormular.jsx'))
 const GegenstandstypFormular = lazy(() => import('./pages/GegenstandstypFormular.jsx'))
+const RegistrierungsSeite = lazy(() => import('./pages/RegistrierungsSeite.jsx'))
 
 const demoFreigabe = import.meta.env.DEV && import.meta.env.VITE_INVENTAR_DEMO === 'true'
 const inventarliste = { page: 'items' }
@@ -126,6 +127,14 @@ function App({ canManageInventory = demoFreigabe, capabilities = keineZusatzfunk
     }
     case 'loan-request':
       inhalt = <LoanRequestPage />
+      break
+    case 'registrierung':
+      inhalt = (
+        <RegistrierungsSeite
+          onAbbrechen={() => navigateTo('home')}
+          onFertig={() => navigateTo('home')}
+        />
+      )
       break
     default:
       inhalt = (

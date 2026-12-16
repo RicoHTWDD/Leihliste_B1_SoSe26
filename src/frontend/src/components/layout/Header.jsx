@@ -2,12 +2,13 @@ import {
   AppBar,
   Avatar,
   Box,
+  Button,
   TextField,
   Toolbar,
   Typography,
 } from '@mui/material'
 
-function Header() {
+function Header({ onRegistrieren }) {
   return (
     <AppBar position="static">
       <Toolbar
@@ -65,6 +66,20 @@ function Header() {
             flexGrow: 1,
           }}
         />
+
+        {/* #14, AK 1: Registrierung von jeder Seite aus mit einem Klick erreichbar. */}
+        {onRegistrieren && (
+          <Button
+            color="inherit"
+            variant="outlined"
+            onClick={onRegistrieren}
+            sx={{
+              flexShrink: 0,
+            }}
+          >
+            Registrieren
+          </Button>
+        )}
 
         <Avatar
           sx={{

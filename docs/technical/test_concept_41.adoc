@@ -31,7 +31,7 @@ NOTE: Auf `main` gibt es noch kein Modell `Ausleihe` und keinen Endpunkt für di
 |mittel
 |mittel
 |mittel
-|Die AK ordnen nach dem Rückgabedatum. Eine stornierte Ausleihe hat keins und stünde unter „Aktuelle“. Das Datenbankmodell kennt den Status `ueberfaellig`, das logische Modell leitet ihn nur ab. Annahme: überfällige Ausleihen bleiben unter „Aktuelle“.
+|Die AK ordnen nach dem Rückgabedatum. Eine stornierte Ausleihe hat keins und würde nach AK 2 unter „Aktuelle“ stehen. Das Team hat entschieden: Stornierte stehen unter „Vergangene Ausleihen“. Das Datenbankmodell kennt den Status `ueberfaellig`, das logische Modell leitet ihn nur ab. Annahme: überfällige Ausleihen bleiben unter „Aktuelle“.
 
 |*C: Fehler bei fehlendem Zustand.* Wenn Zustandsangaben fehlen, bricht der Endpunkt ab und Nina sieht keine Historie.
 |#41 (AK 6), Zuverlässigkeit
@@ -51,13 +51,11 @@ Nachweis:: Für das Sprint Review: Ohne Anmeldung erwarten wir HTTP 401 oder 403
 
 === Risiko B – Falscher Bereich
 
-Testbedingung:: Ausleihen von Nina ohne Rückgabedatum, überfällig, mit Rückgabedatum und storniert. Jede steht in genau einem Bereich, mit Rückgabedatum nie unter „Aktuelle“.
+Testbedingung:: Ausleihen von Nina ohne Rückgabedatum, überfällig, mit Rückgabedatum und storniert. Jede steht in genau einem Bereich. Mit Rückgabedatum und storniert nie unter „Aktuelle“, ohne Rückgabedatum und nicht storniert nie unter „Vergangene“.
 
 Teststufe:: Unit-Test für die Einteilung (Werte rein, Bereich raus), dazu ein Integrationstest mit echten Datensätzen.
 
 Nachweis:: Für das Sprint Review: Ausleihen in allen vier Zuständen, erwartet wird die Einteilung aus der Testbedingung.
-
-Offene Frage:: Wo steht eine stornierte Ausleihe? Das klären wir mit dem Product Owner.
 
 === Risiko C – Fehler bei fehlendem Zustand
 
@@ -116,3 +114,4 @@ docker compose exec backend python manage.py test lending
 * [ ] Unittests wurden geschrieben und sind grün
 * [ ] Integrationstests wurden geschrieben und sind grün
 * [ ] Test ohne Anmeldung und Test als anderer Nutzer vorhanden
+* [ ] Keine bekannten Bugs

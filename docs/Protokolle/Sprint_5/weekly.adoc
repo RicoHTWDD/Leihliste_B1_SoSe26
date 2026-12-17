@@ -47,3 +47,28 @@
 * *3. Sonstiges:*
   ** Wollen wir das Runbook und den Release Bericht etwas früher erstellen?
 -   Runbook und den Release Bericht werden in den ersten beiden Wochen von Sprint 6 erstellt.
+
+== Meeting 17.12.2026 (Sprint 5 – Weekly)
+:id: meeting17122026
+
+*Datum:* 17.12.2026  
+*Dauer:* 30 min  
+*Teilnehmende:* Alle Teammitglieder (außer Julius)
+
+=== Agenda
+. Abschlusspräsentation (Besetzung)
+. Arbeit über die Weihnachtsferien
+. Terminierung des Meetings am 03.01.2027
+
+=== Beschlüsse & Ergebnisse
+
+* *Abschlusspräsentation:*
+  ** Es muss noch festgelegt werden, wer die Abschlusspräsentation gemeinsam mit Justin hält.
+  ** Zur Klärung wird eine Umfrage im Team erstellt.
+
+* *Weihnachtsferien:*
+  ** Das Team hat gemeinsam entschieden, über die Weihnachtsferien am Projekt weiterzuarbeiten.
+
+* *Meeting am 03.01.2027:*
+  ** Es steht zur Diskussion, ob das geplante Meeting am 3. Januar vorgezogen werden soll.
+  ** Auch hierzu wird eine Umfrage zur Abstimmung erstellt.

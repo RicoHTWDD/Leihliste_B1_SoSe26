@@ -11,7 +11,8 @@ from django.http import HttpResponseRedirect        # Antwort "geh zu einer ande
 from django.urls import reverse                     # baut aus einem Seitennamen die passende URL
 
 from inventory.infrastruktur.models import Kategorie, Standort, Gegenstandstyp, Gegenstandsexemplar
-from inventory.service import exemplare, typen      # Service: einziger Weg zum Speichern/Löschen
+from inventory.domaene.regeln import RegelVerstoss
+from inventory.service import exemplare, typen, kategorien, standorte      # Service: einziger Weg zum Speichern/Löschen
 
 
 class GegenstandsexemplarAdminForm(forms.ModelForm):
@@ -70,18 +71,198 @@ def _geaenderte_felder(formular):
         aenderungen[feld] = wert
     return aenderungen
 
+class KategorieAdminForm(forms.ModelForm):
+    class Meta:
+        model = Kategorie
+        fields = ["organisation", "name", "beschreibung"]
+
+    def clean(self):
+        daten = super().clean()
+        if self.errors:
+            return daten
+
+        werte = {
+            "name": daten["name"],
+            "beschreibung": daten["beschreibung"],
+        }
+
+        try:
+            if self.instance.pk is None:
+                kategorien.anlegen_pruefen(
+                    werte,
+                    organisation_id=daten["organisation"].pk,
+                )
+            else:
+                kategorien.bearbeiten_pruefen(
+                    self.instance.pk,
+                    werte,
+                    organisation_id=self.instance.organisation_id,
+                )
+        except RegelVerstoss as verstoss:
+            for feld, meldungen in verstoss.feldfehler.items():
+                for meldung in meldungen:
+                    self.add_error(feld, meldung)
+
+        return daten
+
+
+class StandortAdminForm(forms.ModelForm):
+    class Meta:
+        model = Standort
+        fields = ["organisation", "name", "beschreibung"]
+
+    def clean(self):
+        daten = super().clean()
+        if self.errors:
+            return daten
+
+        werte = {
+            "name": daten["name"],
+            "beschreibung": daten["beschreibung"],
+        }
+
+        try:
+            if self.instance.pk is None:
+                standorte.anlegen_pruefen(
+                    werte,
+                    organisation_id=daten["organisation"].pk,
+                )
+            else:
+                standorte.bearbeiten_pruefen(
+                    self.instance.pk,
+                    werte,
+                    organisation_id=self.instance.organisation_id,
+                )
+        except RegelVerstoss as verstoss:
+            for feld, meldungen in verstoss.feldfehler.items():
+                for meldung in meldungen:
+                    self.add_error(feld, meldung)
+
+        return daten
 
 # @admin.register(Model) meldet eine Admin-Klasse für dieses Model an.
 # Dadurch erscheint es im Admin mit Liste, Detailseite, Anlegen und Löschen.
 
 @admin.register(Kategorie)
 class KategorieAdmin(admin.ModelAdmin):
-    list_display = ['name']                         # Spalten in der Liste
+    form = KategorieAdminForm
+    list_display = ["name", "organisation"]
+    actions = ["loeschen_oder_archivieren"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Löschen oder archivieren (bei Verwendung)")
+    def loeschen_oder_archivieren(self, request, queryset):
+        archiviert = 0
+        geloescht = 0
+
+        for kategorie in list(queryset):
+            ergebnis = kategorien.loeschen(
+                kategorie.pk,
+                organisation_id=kategorie.organisation_id,
+            )
+            if ergebnis == "archiviert":
+                archiviert += 1
+            elif ergebnis == "geloescht":
+                geloescht += 1
+
+        self.message_user(
+            request,
+            f"{archiviert} Kategorie(n) archiviert, "
+            f"{geloescht} endgültig gelöscht.",
+            level=messages.SUCCESS,
+        )
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["organisation"] if obj is not None else []
+
+    def save_model(self, request, obj, form, change):
+        werte = {
+            "name": form.cleaned_data["name"],
+            "beschreibung": form.cleaned_data["beschreibung"],
+        }
+
+        if change:
+            gespeichert = kategorien.bearbeiten(
+                obj.pk,
+                werte,
+                organisation_id=obj.organisation_id,
+            )
+        else:
+            gespeichert = kategorien.anlegen(
+                werte,
+                organisation_id=form.cleaned_data["organisation"].pk,
+            )
+
+        if gespeichert is None:
+            raise RuntimeError("Die Kategorie konnte nicht gespeichert werden.")
+
+        obj.pk = gespeichert.pk
+        obj.organisation_id = gespeichert.organisation_id
+        obj.name = gespeichert.name
+        obj.beschreibung = gespeichert.beschreibung
 
 
 @admin.register(Standort)
 class StandortAdmin(admin.ModelAdmin):
-    list_display = ['name', 'organisation']
+    form = StandortAdminForm
+    list_display = ["name", "organisation"]
+    actions = ["loeschen_oder_archivieren"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Löschen oder archivieren (bei Verwendung)")
+    def loeschen_oder_archivieren(self, request, queryset):
+        archiviert = 0
+        geloescht = 0
+
+        for standort in list(queryset):
+            ergebnis = standorte.loeschen(
+                standort.pk,
+                organisation_id=standort.organisation_id,
+            )
+            if ergebnis == "archiviert":
+                archiviert += 1
+            elif ergebnis == "geloescht":
+                geloescht += 1
+
+        self.message_user(
+            request,
+            f"{archiviert} Standort(e) archiviert, "
+            f"{geloescht} endgültig gelöscht.",
+            level=messages.SUCCESS,
+        )
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["organisation"] if obj is not None else []
+
+    def save_model(self, request, obj, form, change):
+        werte = {
+            "name": form.cleaned_data["name"],
+            "beschreibung": form.cleaned_data["beschreibung"],
+        }
+
+        if change:
+            gespeichert = standorte.bearbeiten(
+                obj.pk,
+                werte,
+                organisation_id=obj.organisation_id,
+            )
+        else:
+            gespeichert = standorte.anlegen(
+                werte,
+                organisation_id=form.cleaned_data["organisation"].pk,
+            )
+
+        if gespeichert is None:
+            raise RuntimeError("Der Standort konnte nicht gespeichert werden.")
+
+        obj.pk = gespeichert.pk
+        obj.organisation_id = gespeichert.organisation_id
+        obj.name = gespeichert.name
+        obj.beschreibung = gespeichert.beschreibung
 
 
 @admin.register(Gegenstandsexemplar)

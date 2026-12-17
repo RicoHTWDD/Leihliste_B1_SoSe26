@@ -24,6 +24,8 @@ from inventory.infrastruktur.models import (
     Verfuegbarkeitsstatus,
     Zustand,
 )
+from inventory.infrastruktur import location_repository
+
 
 # Defekte oder verlorene Exemplare zählen nie als verfügbar (Filterlogik aus main, #163).
 NIE_VERFUEGBAR = (Zustand.DEFEKT, Zustand.VERLOREN)
@@ -94,14 +96,20 @@ def _bild_nach_commit_loeschen(storage, dateiname):
         )
 
 
-def standort_laden(standort_id):
-    """Lädt den ausgewählten Standort. Gibt es ihn nicht → RegelVerstoss am Feld "standort".
-
-    Wird auch von typen.py genutzt (Exemplare beim Anlegen eines Typs).
-    """
-    standort = Standort.objects.filter(pk=standort_id).first()
+def standort_laden(standort_id, organisation_id):
+    standort = location_repository.hole_fuer_organisation(
+        standort_id,
+        organisation_id,
+        include_archivierte=False,
+    )
     if standort is None:
-        raise RegelVerstoss(feldfehler={"standort": ["Dieser Standort existiert nicht."]})
+        raise RegelVerstoss(
+            feldfehler={
+                "standort": [
+                    "Dieser Standort ist nicht verfügbar oder gehört nicht zu dieser Organisation."
+                ]
+            }
+        )
     return standort
 
 
@@ -123,7 +131,7 @@ def anlegen(daten):
     if typ is None:
         raise RegelVerstoss(feldfehler={
             "gegenstand": ["Dieser Gegenstandstyp existiert nicht."]})
-    standort = standort_laden(daten["standort"])
+    standort = standort_laden(daten["standort"], typ.organisation_id)
 
     # 3. Speichern – die Datenbank sichert die eindeutige Inventarnummer ab
     try:
@@ -186,7 +194,7 @@ def bearbeiten(id, aenderungen):
     # 3. Änderungen übernehmen
     for feld, wert in aenderungen.items():
         if feld == "standort":
-            exemplar.standort = standort_laden(wert)
+            exemplar.standort = standort_laden(wert, exemplar.gegenstand.organisation_id)
         elif feld == "bild":
             if wert is None:
                 exemplar.bild = None
@@ -224,6 +232,18 @@ def bearbeiten(id, aenderungen):
 def anlegen_pruefen(daten):
     """Wirft RegelVerstoss, wenn diese Daten nicht angelegt werden dürfen."""
     regeln.pruefe_exemplar_anlegen(daten, bild=_bild_angaben(daten.get("bild")))
+    typ = Gegenstandstyp.objects.filter(
+        pk=daten["gegenstand"]
+    ).first()
+
+    if typ is None:
+        raise RegelVerstoss(
+            feldfehler={
+                "gegenstand": ["Dieser Gegenstandstyp existiert nicht."]
+            }
+        )
+
+    standort_laden(daten["standort"], typ.organisation_id)
 
 
 def bearbeiten_pruefen(id, aenderungen):
@@ -231,6 +251,11 @@ def bearbeiten_pruefen(id, aenderungen):
     exemplar = Gegenstandsexemplar.objects.get(pk=id)
     regeln.pruefe_exemplar_bearbeiten(_bisheriger_stand(exemplar), aenderungen,
                                       bild=_bild_angaben(aenderungen.get("bild")))
+    if "standort" in aenderungen:
+        standort_laden(
+            aenderungen["standort"],
+            exemplar.gegenstand.organisation_id,
+        )
 
 
 # --- Löschen -----------------------------------------------------------------

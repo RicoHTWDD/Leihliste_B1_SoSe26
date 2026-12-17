@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from inventory.infrastruktur.models import Gegenstandsexemplar, Gegenstandstyp, Standort, Verfuegbarkeitsstatus, Zustand
+from inventory.infrastruktur.models import Gegenstandsexemplar, Gegenstandstyp, Standort, Verfuegbarkeitsstatus, Zustand, Kategorie
 
 
 
@@ -287,3 +287,42 @@ class GegenstandstypBearbeitenSerializer(GegenstandstypAnlegenSerializer):
     Mit partial=True aufgerufen: nur die geschickten Felder werden geprüft.
     """
     exemplare = None
+
+
+
+
+class ReferenzdatenAusgabeSerializer(serializers.ModelSerializer):
+    organisation_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        fields = (
+            "id",
+            "organisation_id",
+            "name",
+            "beschreibung",
+            "is_archiviert",
+        )
+        read_only_fields = fields
+
+
+class KategorieAusgabeSerializer(ReferenzdatenAusgabeSerializer):
+    class Meta(ReferenzdatenAusgabeSerializer.Meta):
+        model = Kategorie
+
+
+class StandortAusgabeSerializer(ReferenzdatenAusgabeSerializer):
+    class Meta(ReferenzdatenAusgabeSerializer.Meta):
+        model = Standort
+
+
+class ReferenzdatenSchreibSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100, allow_blank=False)
+    beschreibung = serializers.CharField(allow_blank=False)
+
+
+class KategorieSchreibSerializer(ReferenzdatenSchreibSerializer):
+    pass
+
+
+class StandortSchreibSerializer(ReferenzdatenSchreibSerializer):
+    pass

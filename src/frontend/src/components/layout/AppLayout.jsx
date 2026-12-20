@@ -11,7 +11,13 @@ function AppLayout({children, currentPage, onNavigate,}) {
         backgroundColor: 'background.default',
       }}
     >
-      <Header />
+      <Header
+        onRegistrieren={
+          currentPage === 'registrierung'
+            ? undefined
+            : () => onNavigate('registrierung')
+        }
+      />
 
       <Box
         sx={{

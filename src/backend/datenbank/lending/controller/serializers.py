@@ -74,3 +74,25 @@ class AnfrageStatusOverviewSerializer(serializers.Serializer):
     status = serializers.CharField()
     label = serializers.CharField()
     count = serializers.IntegerField()
+
+
+# ---------------------------------------------------------------- Ausleihhistorie (#41)
+
+class AusleiheHistorieSerializer(serializers.Serializer):
+    """Eine Ausleihe in der Historie (Angaben aus domaene/historie.py → fuer_anzeige).
+    Fehlt eine Angabe (z. B. Zustand nicht hinterlegt), steht null im JSON."""
+    bezeichnung = serializers.CharField()
+    ausleihdatum = serializers.DateField()
+    enddatum = serializers.DateField()
+    status = serializers.CharField()
+    rueckgabedatum = serializers.DateField(required=False, allow_null=True, default=None)
+    zustand_vorher = serializers.CharField(required=False, allow_null=True, default=None)
+    zustand_nachher = serializers.CharField(required=False, allow_null=True, default=None)
+
+
+class AusleihhistorieSerializer(serializers.Serializer):
+    """Antwort von GET /api/lending/ausleihhistorie/"""
+    aktuelle = AusleiheHistorieSerializer(many=True)
+    vergangene = AusleiheHistorieSerializer(many=True)
+    hinweis_aktuelle = serializers.CharField(allow_null=True)
+    hinweis_vergangene = serializers.CharField(allow_null=True)

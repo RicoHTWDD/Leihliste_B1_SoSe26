@@ -8,4 +8,6 @@ Andere Module (z. B. seed_data, inventory/tests.py) importieren weiter `from len
 from .infrastruktur.models import (  # noqa: F401
     Anfragestatus,
     Ausleihanfrage,
+    Ausleihe,
+    Ausleihstatus,
 )

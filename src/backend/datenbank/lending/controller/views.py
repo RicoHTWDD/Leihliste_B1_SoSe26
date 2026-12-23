@@ -15,14 +15,18 @@ API Endpoints:
 - PATCH /api/lending/anfragen/{id}/update_status/   - Status ändern
 - POST  /api/lending/anfragen/{id}/genehmigen/      - genehmigen
 - POST  /api/lending/anfragen/{id}/ablehnen/        - ablehnen (mit Grund)
+- GET   /api/lending/ausleihhistorie/               - eigene Ausleihhistorie (#41)
 """
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from lending.controller.serializers import AusleihanfrageSerializer
-from lending.service import ausleihanfragen
+from lending.controller.serializers import AusleihanfrageSerializer, AusleihhistorieSerializer
+from lending.service import ausleihanfragen, ausleihhistorie
+from users.models import Nutzer
 from lending.service.ausleihanfragen import RegelVerstoss
 
 
@@ -97,3 +101,29 @@ class AusleihanfrageViewSet(viewsets.ModelViewSet):
         except RegelVerstoss as verstoss:
             return _fehler(verstoss)
         return Response(self.get_serializer(anfrage).data)
+
+
+# ---------------------------------------------------------------- Ausleihhistorie (#41)
+
+class NurAngemeldeteNutzer(BasePermission):
+    """Wie IsAuthenticated, aber für unser Model Nutzer.
+    Ohne Anmeldung antwortet Django REST Framework mit 401.
+    Die eigentliche Anmeldung kommt mit #16."""
+
+    def has_permission(self, request, view):
+        return isinstance(request.user, Nutzer)
+
+
+class AusleihhistorieView(APIView):
+    """GET /api/lending/ausleihhistorie/ – aktuelle und vergangene Ausleihen der angemeldeten Nutzerin.
+    Der Nutzer kommt nur aus der Anmeldung (request.user), nie aus Adresse oder JSON."""
+    permission_classes = [NurAngemeldeteNutzer]
+
+    def get_authenticate_header(self, request):
+        # Ohne Anmeldung 401 statt 403 (Sequenzdiagramm Schritt 3).
+        # Wird überflüssig, sobald #16 eine eigene Anmeldung mitbringt.
+        return 'Session'
+
+    def get(self, request):
+        daten = ausleihhistorie.historie_lesen(request.user)
+        return Response(AusleihhistorieSerializer(daten).data)

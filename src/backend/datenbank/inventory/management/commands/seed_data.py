@@ -41,7 +41,7 @@ from inventory.models import (
     Verfuegbarkeitsstatus,
     Zustand,
 )
-from lending.models import Anfragestatus, Ausleihanfrage
+from lending.models import Anfragestatus, Ausleihanfrage, Ausleihe, Ausleihstatus
 from organisations.models import Organisation, OrganisationsTyp
 from users.models import BenutzerRolle, Kontostatus, Nutzer
 
@@ -159,6 +159,7 @@ class Command(BaseCommand):
         }
 
         typen = []
+        exemplare_alle = []
         nummer = 1
         for name, kategorie, standort, max_tage, beschr, exemplare in GEGENSTAENDE:
             typ = self._seed_obj(
@@ -174,7 +175,7 @@ class Command(BaseCommand):
             )
             typen.append(typ)
             for zustand, status in exemplare:
-                self._seed_obj(
+                exemplar = self._seed_obj(
                     Gegenstandsexemplar,
                     f"demo:gegenstandsexemplar:{nummer:04d}",
                     {
@@ -185,6 +186,7 @@ class Command(BaseCommand):
                         "verfuegbarkeitsstatus": status,
                     },
                 )
+                exemplare_alle.append(exemplar)
                 nummer += 1
 
         heute = date.today()
@@ -206,6 +208,32 @@ class Command(BaseCommand):
                     "anfragestatus": status,
                     "ablehnungsgrund": grund,
                     "bedingungen_akzeptiert": True,
+                },
+            )
+
+        # Ausleihen von Nina für die Ausleihhistorie (#41) – je ein Fall pro Ausleihstatus.
+        # (Exemplar-Nr. in der Liste oben, Ausleihdatum, Fälligkeit, Rückgabe – je in Tagen ab heute,
+        #  Status, Zustand vorher, Zustand nachher)
+        ausleihen = [
+            (3, -5, 9, None, Ausleihstatus.AKTIV, Zustand.NEU, None),             # Laptop
+            (6, -10, -2, None, Ausleihstatus.UEBERFAELLIG, Zustand.GUT, None),    # Beamer
+            (0, -30, -23, -24, Ausleihstatus.ZURUECKGEGEBEN, Zustand.GUT, Zustand.GUT),  # Mikroskop
+            (10, -20, -13, -14, Ausleihstatus.ZURUECKGEGEBEN, None, None),       # Arduino, ohne Zustand (AK 6)
+            (8, -8, -6, None, Ausleihstatus.STORNIERT, None, None),               # Kamera
+        ]
+        for index, (exemplar, ab, bis, zurueck, status, vorher, nachher) in enumerate(ausleihen, start=1):
+            self._seed_obj(
+                Ausleihe,
+                f"demo:ausleihe:{index:02d}",
+                {
+                    "nutzer": nina,
+                    "gegenstandsexemplar": exemplare_alle[exemplar],
+                    "ausleihdatum": heute + timedelta(days=ab),
+                    "faelligkeitsdatum": heute + timedelta(days=bis),
+                    "tatsaechliches_rueckgabedatum": heute + timedelta(days=zurueck) if zurueck is not None else None,
+                    "ausleihstatus": status,
+                    "zustand_vorher": vorher,
+                    "zustand_nachher": nachher,
                 },
             )
 

@@ -3,8 +3,8 @@ from rest_framework import viewsets, filters, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
-from .models import Ausleihanfrage, Anfragestatus
-from .serializers import AusleihanfrageSerializer, AnfrageStatusOverviewSerializer
+from lending.infrastruktur.models import Ausleihanfrage, Anfragestatus
+from lending.controller.serializers import AusleihanfrageSerializer, AnfrageStatusOverviewSerializer
 
 
 class AusleihanfrageViewSet(viewsets.ModelViewSet):

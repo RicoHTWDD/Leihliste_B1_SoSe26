@@ -1,6 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import AusleihanfrageViewSet
+from .controller.views import AusleihanfrageViewSet
 
 router = DefaultRouter()
 router.register(r'anfragen', AusleihanfrageViewSet, basename='anfrage')

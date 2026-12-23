@@ -1,6 +1,6 @@
 from datetime import date
 from rest_framework import serializers
-from .models import Ausleihanfrage
+from lending.infrastruktur.models import Ausleihanfrage
 
 
 class AusleihanfrageSerializer(serializers.ModelSerializer):

@@ -1,0 +1,70 @@
+# GitHub Actions: Tests für lending (Ausleihanfragen, #41) automatisch ausführen
+# Liegt in: .github/workflows/#41_tests.yml
+#
+# Bei jedem Push und jedem Pull Request startet GitHub eine leere Linux-Maschine,
+# daneben eine MariaDB (wie im Betrieb), installiert die Python-Pakete und führt
+# mit pytest nur die Tests aus lending/ aus, inklusive Zweigüberdeckung.
+
+name: Tests lending (#41)
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    # Datenbank neben der Maschine – gleiche Version wie in docker-compose.yml
+    services:
+      datenbank:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: rootpassword
+          MARIADB_DATABASE: leihliste
+        ports:
+          - 3306:3306
+        # erst weitermachen, wenn die Datenbank bereit ist
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    # Alle Befehle laufen im Ordner des Django-Projekts
+    defaults:
+      run:
+        working-directory: src/backend/datenbank
+
+    # Zugangsdaten für Django (settings.py liest DB_*).
+    # root, damit pytest-django die Testdatenbank selbst anlegen darf (kein GRANT nötig).
+    env:
+      DB_NAME: leihliste
+      DB_USER: root
+      DB_PASSWORD: rootpassword
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 einrichten (wie im Dockerfile)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: src/backend/datenbank/requirements.txt
+
+      - name: Pakete installieren
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install cryptography   # PyMySQL braucht es für die Anmeldung an MariaDB
+
+      - name: Fehlende Migrationen erkennen (nur lending)
+        run: python manage.py makemigrations lending --check --dry-run
+
+      - name: Tests von lending mit pytest ausführen
+        run: pytest lending -v --cov=lending --cov-report=term-missing

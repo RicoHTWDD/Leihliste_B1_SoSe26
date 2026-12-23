@@ -1,29 +1,125 @@
-@startuml
+@startuml ziel-statisch-41
+' Issue #41 – Persönliche Ausleihhistorie: statische Sicht (Klassendiagramm nach Schichten)
+' Abhängigkeiten zeigen nur nach unten: Controller → Service → Domäne / Infrastruktur
+' Namen wie in lending/domaene/historie.py (#210) und docs/technical/datenbankmodell.adoc
+
+title Issue #41 – Persönliche Ausleihhistorie anzeigen (Soll-Struktur)
 skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+hide empty members
+hide circle
 
-class Nutzer {
-  name
-  email
+package "Frontend (React)" #FFF3E0 {
+  class AusleihhistorieSeite <<React>> #FFE0B2 {
+    Bereich „Aktuelle Ausleihen“
+    Bereich „Vergangene Ausleihen“
+    Hinweis bei leerer Liste
+  }
 }
 
-class Ausleihe {
-  ausleihdatum
-  faelligkeitsdatum
-  rueckgabedatum [0..1]
-  ausleihstatus
+package "Backend (Django) – lending/" #F7F7F7 {
+  package "controller/" #E3F2FD {
+    class AusleihhistorieView <<APIView>> #BBDEFB {
+      permission_classes = [IsAuthenticated]
+      + get(request) : Response
+    }
+    class AusleiheHistorieSerializer <<Serializer>> #BBDEFB {
+      bezeichnung : str
+      ausleihdatum : date
+      enddatum : date
+      status : str
+      rueckgabedatum : date [0..1]
+      zustand_vorher : str [0..1]
+      zustand_nachher : str [0..1]
+    }
+  }
+
+  package "service/" #E8F5E9 {
+    class "ausleihhistorie" as SV <<Modul>> #C8E6C9 {
+      + historie_lesen(nutzer) : dict
+      --
+      liest alle Ausleihen des Nutzers,
+      wandelt sie in einfache Werte um,
+      lässt die Domäne einordnen, sortieren
+      und Anzeige/Hinweise bestimmen
+    }
+  }
+
+  package "domaene/" #FFFDE7 {
+    class "historie" as REG <<Modul, #210>> #FFF59D {
+      HINWEIS_KEINE_AKTUELLEN : str
+      HINWEIS_KEINE_VERGANGENEN : str
+      + ist_aktuell(ausleihe) : bool
+      + ist_ueberfaellig(ausleihe, heute) : bool
+      + eigene_ausleihen(ausleihen, nutzer_id) : list
+      + aktuelle_ausleihen(ausleihen) : list
+      + vergangene_ausleihen(ausleihen) : list
+      + historie(ausleihen, nutzer_id) : dict
+      + hinweis_wenn_leer(bereich, ausleihen) : str [0..1]
+      + fuer_anzeige(ausleihe) : dict
+    }
+  }
+
+  package "infrastruktur/" #F3E5F5 {
+    class Ausleihe <<neu, Model>> #E1BEE7 {
+      ausleihanfrage : Ausleihanfrage [0..1]
+      nutzer : Nutzer
+      gegenstandsexemplar : Gegenstandsexemplar
+      ausleihdatum : date
+      faelligkeitsdatum : date
+      tatsaechliches_rueckgabedatum : date [0..1]
+      ausleihstatus : Ausleihstatus
+      zustand_vorher : Zustand [0..1]
+      zustand_nachher : Zustand [0..1]
+    }
+    enum Ausleihstatus <<neu>> #E1BEE7 {
+      AKTIV
+      ZURUECKGEGEBEN
+      UEBERFAELLIG
+      STORNIERT
+    }
+    class Ausleihanfrage <<Model, vorhanden>> #E1BEE7 {
+      nutzer : Nutzer
+      gegenstand : Gegenstandstyp
+      startdatum : date
+      enddatum : date
+      anfragestatus : Anfragestatus
+    }
+  }
 }
 
-class Gegenstand {
-  bezeichnung
-  inventarnummer
+package "Backend – andere Module" #F7F7F7 {
+  class Nutzer <<users, vorhanden>> #E1BEE7
+  class Gegenstandsexemplar <<inventory, vorhanden>> #E1BEE7 {
+    inventarnummer : str
+    zustand : Zustand
+  }
+  class Gegenstandstyp <<inventory, vorhanden>> #E1BEE7 {
+    name : str
+  }
 }
 
-class Zustandsprotokoll {
-  typ (Übergabe / Rückgabe)
-  zustand
-}
+AusleihhistorieSeite ..> AusleihhistorieView : GET /api/lending/ausleihhistorie/
+AusleihhistorieView ..> AusleiheHistorieSerializer : nutzt
+AusleihhistorieView ..> SV : ruft auf
+SV ..> REG : fragt
+SV ..> Ausleihe : liest
+Ausleihe ..> Ausleihstatus
 
-Nutzer "1" -- "0..*" Ausleihe : leiht aus
-Ausleihe "0..*" -- "1" Gegenstand : betrifft (Exemplar)
-Ausleihe "1" -- "0..2" Zustandsprotokoll : vorher / nachher
+Ausleihe "0..1" -- "0..1" Ausleihanfrage : genehmigte Anfrage >
+Ausleihe "0..*" -- "1" Nutzer : Ausleiher >
+Ausleihe "0..*" -- "1" Gegenstandsexemplar : betrifft >
+Ausleihanfrage "0..*" -- "1" Nutzer : stellt <
+Ausleihanfrage "0..*" -- "1" Gegenstandstyp : für >
+Gegenstandsexemplar "0..*" -- "1" Gegenstandstyp : gehört zu >
+
+note right of Ausleihe
+  Neu für #41, Felder wie AUSLEIHE im
+  Datenbankmodell (zustand_vorher/nachher
+  wie LEIHHISTORIE). Befüllt durch
+  Übergabe (#32, #27), Rückgabe (#59),
+  Zustand (#30 / #60).
+  gegenstand_name = Exemplar → Gegenstandstyp.name
+end note
 @enduml

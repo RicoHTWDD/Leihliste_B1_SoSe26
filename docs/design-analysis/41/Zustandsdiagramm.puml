@@ -1,13 +1,40 @@
-@startuml
-[*] --> Aktiv : Ausleihe beginnt
-Aktiv --> Ueberfaellig : Fälligkeitsdatum überschritten
-Aktiv --> Zurueckgegeben : Rückgabe erfasst
-Ueberfaellig --> Zurueckgegeben : Rückgabe erfasst
-Aktiv --> Storniert : storniert
+@startuml zustand-41
+' Issue #41 – Lebenszyklus einer Ausleihe (Feld ausleihstatus)
+' Werte wie im Datenbankmodell: aktiv, ueberfaellig, zurueckgegeben, storniert
+' Einordnung in die Bereiche: ist_aktuell() in lending/domaene/historie.py (#210)
+
+title Issue #41 – Zustände einer Ausleihe in der Ausleihhistorie
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #FFF59D
+  BorderColor #9E9D24
+}
+
+state "Genehmigt\n(Ausleihanfrage)" as Genehmigt #EEEEEE
+state "Bereich Aktuelle Ausleihen – sortiert nach faelligkeitsdatum aufsteigend" as Aktuell #E8F5E9 {
+  state "aktiv" as Aktiv
+  state "ueberfaellig" as Ueberfaellig
+}
+state "Bereich Vergangene Ausleihen – nach tatsaechliches_rueckgabedatum absteigend, stornierte am Ende" as Vergangen #E3F2FD {
+  state "zurueckgegeben" as Zurueckgegeben
+  Zurueckgegeben : + tatsaechliches_rueckgabedatum
+  Zurueckgegeben : + zustand_vorher / zustand_nachher
+  state "storniert" as Storniert
+  Storniert : kein Rückgabedatum
+}
+
+[*] --> Genehmigt : Verleiher genehmigt Anfrage (#24)
+Genehmigt --> Aktiv : Übergabe erfasst\n[ausleihdatum gesetzt] (#32 / #27)
+Aktiv --> Ueberfaellig : [heute > faelligkeitsdatum\nund kein tatsaechliches_rueckgabedatum]\n(ist_ueberfaellig)
+Aktiv --> Zurueckgegeben : Rückgabe erfasst\n[tatsaechliches_rueckgabedatum gesetzt] (#59)
+Ueberfaellig --> Zurueckgegeben : Rückgabe erfasst\n[tatsaechliches_rueckgabedatum gesetzt] (#59)
+Aktiv --> Storniert : Ausleihe storniert\n(war nie wirklich draußen)
 Zurueckgegeben --> [*]
 Storniert --> [*]
 
-note right of Aktiv : Bereich "Aktuelle Ausleihen"\n(auch Ueberfaellig)
-note right of Zurueckgegeben : Bereich "Vergangene Ausleihen"
-note right of Storniert : Bereich "Vergangene Ausleihen"\n(ohne Rückgabedatum, steht am Ende)
+note right of Genehmigt
+  Noch keine Ausleihe:
+  erscheint NICHT in der Historie
+end note
+
 @enduml

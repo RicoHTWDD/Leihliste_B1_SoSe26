@@ -1,17 +1,103 @@
-@startuml
-actor Nina
-participant Frontend
-participant Backend
-database DB
+@startuml ziel-dynamisch-41
+' Issue #41 – Persönliche Ausleihhistorie anzeigen: dynamische Sicht (Backend)
+' Schichtung wie #14/#33/#47: Controller → Service → Domäne / Infrastruktur
+' Rückweg der Daten immer: Datenbank → Infrastruktur → Service → Controller
+' Namen wie in lending/domaene/historie.py (#210) und docs/technical/datenbankmodell.adoc
+' Gelbe Notizen = fachliche Regeln (Akzeptanzkriterien #41)
 
-Nina -> Frontend : Ausleihhistorie öffnen
-Frontend -> Backend : GET Historie
+title Issue #41 – Persönliche Ausleihhistorie anzeigen (Soll-Ablauf)
+scale 0.85
+skinparam BoxPadding 8
+skinparam sequenceMessageAlign center
+
+actor "Nina Nutzerin\n(angemeldet)" as N
+participant "Frontend\nAusleihhistorieSeite\n<<Präsentation>>" as FE #FFE0B2
+
+box "Backend (Django) – lending/" #F2F2F2
+  participant "Controller/views.py\nAusleihhistorieView" as VS #BBDEFB
+  participant "Controller/serializers.py\nAusleiheHistorieSerializer" as SER #BBDEFB
+  participant "Service/ausleihhistorie.py\nhistorie_lesen(nutzer)" as SV #C8E6C9
+  participant "Domäne/historie.py\nRegeln der\nAusleihhistorie" as REG #FFF59D
+  participant "Infrastruktur/models.py\nAusleihe" as M #E1BEE7
+end box
+database "MariaDB\n<<Infrastruktur>>" as DB #E1BEE7
+
+legend bottom
+  | Farbe | Schicht | Aufgabe |
+  |<#BBDEFB>| Controller | HTTP/JSON rein und raus |
+  |<#C8E6C9>| Service | Ablauf koordinieren |
+  |<#FFF59D>| Domäne | fachlich entscheiden |
+  |<#E1BEE7>| Infrastruktur | Daten speichern/lesen |
+endlegend
+
+autonumber 1
+N -> FE : „Meine Ausleihen“ öffnen
+FE -> VS : GET /api/lending/ausleihhistorie/
+note right of VS #FFCDD2
+  Nur mit Anmeldung (IsAuthenticated, #16).
+  Der Nutzer kommt aus der Anmeldung
+  (request.user), nie aus der Adresse
+  oder dem JSON → nur eigene Ausleihen.
+end note
+
 alt nicht angemeldet
-  Backend --> Frontend : 401
+  VS --> FE : 401 Unauthorized
+  FE --> N : zur Anmeldung weiterleiten
 else angemeldet
-  Backend -> DB : eigene Ausleihen laden
-  DB --> Backend : Ausleihen
-  Backend --> Frontend : aktuelle (ohne Rückgabedatum, nach Enddatum aufsteigend)\nvergangene (mit Rückgabedatum nach Rückgabedatum absteigend,\nstornierte am Ende)
-  Frontend --> Nina : zwei Bereiche (leer = Hinweis)
+  VS -> SV : historie_lesen(request.user)
+
+  SV -> M : alle Ausleihen des Nutzers
+  M -> DB : SELECT … JOIN gegenstandsexemplar, gegenstandstyp\nWHERE ausleihe.nutzer = Nina
+  DB --> M : Zeilen
+  M --> SV : Ausleihen (mit Gegenstand)
+
+  SV -> SV : in einfache Werte umwandeln\n(id, nutzer_id, gegenstand_name, ausleihdatum,\nfaelligkeitsdatum, tatsaechliches_rueckgabedatum,\nausleihstatus, zustand_vorher, zustand_nachher)
+
+  SV -> REG : historie(ausleihen, nutzer_id)
+  REG --> SV : {"aktuelle": [...], "vergangene": [...]} (sortiert)
+  note right of REG #FFF9C4
+    **Fachliche Regeln (#41):**
+    - nur eigene Ausleihen (eigene_ausleihen)
+    - aktuell: kein tatsaechliches_rueckgabedatum
+      und nicht storniert (ist_aktuell)
+    - vergangen: zurückgegeben oder storniert
+    - aktuelle: nach faelligkeitsdatum ↑
+    - vergangene: nach tatsaechliches_rueckgabedatum ↓,
+      stornierte ans Ende
+    - bei Gleichstand: kleinere id zuerst
+  end note
+
+  loop je Ausleihe
+    SV -> REG : fuer_anzeige(ausleihe)
+    REG --> SV : Angaben (bezeichnung, ausleihdatum, enddatum,\nstatus, rueckgabedatum, zustand_vorher/nachher)
+  end
+
+  loop je Bereich („aktuelle“, „vergangene“)
+    SV -> REG : hinweis_wenn_leer(bereich, ausleihen)
+    REG --> SV : Hinweistext oder None
+  end
+
+  SV --> VS : return {aktuelle, vergangene, hinweise}
+
+  VS -> SER : serialisieren (Python → JSON)
+  note right of SER
+    Je Ausleihe: bezeichnung, ausleihdatum,
+    enddatum, status; nur wenn vorhanden:
+    rueckgabedatum, zustand_vorher,
+    zustand_nachher.
+  end note
+  SER --> VS : JSON
+  VS --> FE : 200 OK {"aktuelle": [...], "vergangene": [...],\n"hinweis_aktuelle": …, "hinweis_vergangene": …}
+
+  alt Liste leer
+    FE --> N : Hinweis aus dem JSON im jeweiligen Bereich\n(„Du hast aktuell keine Ausleihen.“ /\n„Du hast bisher keine Gegenstände zurückgegeben.“)
+  else Liste gefüllt
+    FE --> N : Ausleihen in „Aktuelle“ und „Vergangene Ausleihen“
+  end
 end
+
+note over FE, DB #FFCC80
+  Offen: Ausleihen (Übergabe, Rückgabe, Zustand) entstehen erst durch #32, #27, #59, #30/#60.
+  Annahme: Model „Ausleihe“ wird mit #41 angelegt; Testdaten über seed_data.
+end note
 @enduml

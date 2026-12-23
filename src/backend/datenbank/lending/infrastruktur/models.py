@@ -57,52 +57,24 @@ class Ausleihanfrage(models.Model):
         db_table = 'ausleihanfrage'
 
     def clean(self):
+        """Prüfung für Formulare (z. B. Django-Admin). Regeln: lending/domaene/regeln.py"""
         super().clean()
+        from lending.domaene.regeln import pruefe_zeitraum
 
-        # Ursprüngliche Datumswerte einer bereits gespeicherten Anfrage laden.
-        ursprungsdaten = None
-
+        # Ursprüngliche Werte einer bereits gespeicherten Anfrage laden.
+        alt = None
         if self.pk is not None:
-            ursprungsdaten = (
-                type(self).objects
-                .filter(pk=self.pk)
-                .values('startdatum', 'enddatum')
-                .first()
-            )
+            alt = type(self).objects.filter(pk=self.pk).values('startdatum', 'enddatum').first()
 
-        # Prüfen, ob sich das Startdatum verändert hat.
-        startdatum_geaendert = (
-            ursprungsdaten is None
-            or self.startdatum != ursprungsdaten['startdatum']
+        fehler = pruefe_zeitraum(
+            self.startdatum, self.enddatum, date.today(),
+            startdatum_geaendert=alt is None or self.startdatum != alt['startdatum'],
+            enddatum_geaendert=alt is None or self.enddatum != alt['enddatum'],
         )
-
-        # Prüfen, ob sich das Rückgabedatum verändert hat.
-        enddatum_geaendert = (
-            ursprungsdaten is None
-            or self.enddatum != ursprungsdaten['enddatum']
-        )
-
-        if (
-            startdatum_geaendert
-            and self.startdatum
-            and self.startdatum <= date.today()
-        ):
-            raise ValidationError({
-                'startdatum': 'Das Startdatum muss in der Zukunft liegen.'
-            })
-
-        if (
-            (startdatum_geaendert or enddatum_geaendert)
-            and self.startdatum
-            and self.enddatum
-            and self.enddatum <= self.startdatum
-        ):
-            raise ValidationError({
-                'enddatum': (
-                    'Das Rückgabedatum muss nach dem Startdatum liegen.'
-                )
-            })
-
+        # Wie bisher: nur der erste Fehler wird gemeldet.
+        if fehler:
+            feld = next(iter(fehler))
+            raise ValidationError({feld: fehler[feld]})
 
     def __str__(self):
         return f"Anfrage {self.id} von {self.nutzer} ({self.anfragestatus})"

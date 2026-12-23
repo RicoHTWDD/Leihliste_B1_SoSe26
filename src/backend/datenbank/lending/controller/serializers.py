@@ -1,6 +1,8 @@
-from datetime import date
+"""Controller: Ein- und Ausgabeformat der Ausleihanfragen (JSON ↔ Python)."""
 from rest_framework import serializers
+
 from lending.infrastruktur.models import Ausleihanfrage
+from lending.service import ausleihanfragen
 
 
 class AusleihanfrageSerializer(serializers.ModelSerializer):
@@ -42,80 +44,24 @@ class AusleihanfrageSerializer(serializers.ModelSerializer):
             ]
 
     def validate(self, attrs):
-        # Bei PATCH werden nicht mitgesendete Werte aus der bestehenden Ausleihanfrage übernommen.
-        startdatum = attrs.get(
-            'startdatum',
-            self.instance.startdatum if self.instance else None
-        )
-        enddatum = attrs.get(
-            'enddatum',
-            self.instance.enddatum if self.instance else None
-        )
+        """Liest die Eingaben aus und lässt sie fachlich prüfen (Regeln: lending/domaene/regeln.py)."""
+        alt = self.instance
+        # Bei PATCH werden nicht mitgesendete Werte aus der bestehenden Anfrage übernommen.
+        startdatum = attrs.get('startdatum', alt.startdatum if alt else None)
+        enddatum = attrs.get('enddatum', alt.enddatum if alt else None)
         if 'gegenstand' in attrs:
             gegenstand_vorhanden = attrs['gegenstand'] is not None
         else:
-            gegenstand_vorhanden = (
-                self.instance is not None
-                and self.instance.gegenstand_id is not None
-            )
+            gegenstand_vorhanden = alt is not None and alt.gegenstand_id is not None
 
-        fehler = {}
-
-        # Pflichtfelder bei neuen Anfragen prüfen.
-        if self.instance is None:
-            if startdatum is None:
-                fehler['startdatum'] = 'Das Startdatum ist erforderlich.'
-
-            if enddatum is None:
-                fehler['enddatum'] = 'Das Rückgabedatum ist erforderlich.'
-
-            if not gegenstand_vorhanden:
-                fehler['gegenstand'] = 'Ein Gegenstand muss ausgewählt werden.'
-
-        # Prüfen, ob das Startdatum tatsächlich neu gesetzt oder geändert wurde.
-        startdatum_geaendert = (
-            self.instance is None
-            or (
-                'startdatum' in attrs
-                and startdatum != self.instance.startdatum
-            )
+        fehler = ausleihanfragen.eingaben_pruefen(
+            startdatum, enddatum, gegenstand_vorhanden,
+            neu=alt is None,
+            startdatum_geaendert=alt is None or ('startdatum' in attrs and startdatum != alt.startdatum),
+            enddatum_geaendert=alt is None or ('enddatum' in attrs and enddatum != alt.enddatum),
         )
-
-        if (
-            startdatum is not None
-            and startdatum_geaendert
-            and startdatum <= date.today()
-        ):
-            fehler['startdatum'] = (
-                'Das Startdatum muss in der Zukunft liegen.'
-            )
-
-        # Prüfen, ob sich der Ausleihzeitraum tatsächlich geändert hat.
-        enddatum_geaendert = (
-            self.instance is None
-            or (
-                'enddatum' in attrs
-                and enddatum != self.instance.enddatum
-            )
-        )
-
-        zeitraum_geaendert = (
-            startdatum_geaendert or enddatum_geaendert
-        )
-
-        if (
-            startdatum is not None
-            and enddatum is not None
-            and zeitraum_geaendert
-            and enddatum <= startdatum
-        ):
-            fehler['enddatum'] = (
-                'Das Rückgabedatum muss nach dem Startdatum liegen.'
-            )
-
         if fehler:
             raise serializers.ValidationError(fehler)
-
         return attrs
 
     def get_anfragestatus_display(self, obj):

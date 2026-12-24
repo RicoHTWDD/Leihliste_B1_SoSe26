@@ -34,6 +34,7 @@ ZUSTAENDE_NICHT_VERFUEGBAR = ("defekt", "verloren")
 VERFUEGBAR = "verfuegbar"
 
 NAME_MAX_LAENGE = 100
+REFERENZDATEN_BESCHREIBUNG_MAX_LAENGE = 500
 # Bild am Exemplar (Nur ein Bild, nur JPG/PNG, höchstens 200 kB)
 BILD_ENDUNGEN = (".jpg", ".jpeg", ".png")
 BILD_MAX_BYTES = 200 * 1024
@@ -51,6 +52,11 @@ PFLICHTFELDER_TYP = {
     "beschreibung": "Bitte eine Beschreibung angeben.",
     "kategorie": "Bitte eine Kategorie auswählen.",
     "maximale_ausleihzeit": "Bitte eine maximale Ausleihzeit angeben.",
+}
+
+PFLICHTFELDER_REFERENZDATEN = {
+    "name": "Bitte einen Namen angeben.",
+    "beschreibung": "Bitte eine Beschreibung angeben.",
 }
 
 # Codes für abgelehnte Löschungen (der Controller antwortet dann mit 409)
@@ -161,21 +167,38 @@ def pruefe_typ_anlegen(daten):
 
     exemplare = daten.get("exemplare") or []
     if not exemplare:
-        fehler["exemplare"] = ["Ein Gegenstandstyp braucht mindestens ein Exemplar."]
+        fehler["exemplare"] = [
+            "Ein Gegenstandstyp braucht mindestens ein Exemplar."
+        ]
+
     for nr, exemplar in enumerate(exemplare):
         exemplar_fehler = pruefe_pflichtfelder(
-            exemplar, {k: v for k, v in PFLICHTFELDER_EXEMPLAR.items() if k != "gegenstand"})
+            exemplar,
+            {
+                k: v
+                for k, v in PFLICHTFELDER_EXEMPLAR.items()
+                if k != "gegenstand"
+            },
+        )
         exemplar_fehler.update(pruefe_zustand_verfuegbarkeit(
-            exemplar.get("zustand"), exemplar.get("verfuegbarkeitsstatus")))
+            exemplar.get("zustand"),
+            exemplar.get("verfuegbarkeitsstatus"),
+        ))
         if exemplar_fehler:
             fehler.setdefault("exemplare", {})[nr] = exemplar_fehler
+
     _werfen_wenn_fehler(fehler)
 
-
 def pruefe_typ_bearbeiten(aenderungen):
-    """Regeln beim Bearbeiten eines Gegenstandstyps (ohne Exemplare)."""
+    """Regeln beim Bearbeiten eines Gegenstandstyps."""
     fehler = pruefe_pflichtfelder(
-        aenderungen, {k: v for k, v in PFLICHTFELDER_TYP.items() if k in aenderungen})
+        aenderungen,
+        {
+            k: v
+            for k, v in PFLICHTFELDER_TYP.items()
+            if k in aenderungen
+        },
+    )
     fehler.update(pruefe_name(aenderungen.get("name")))
     _werfen_wenn_fehler(fehler)
 
@@ -198,3 +221,38 @@ def pruefe_typ_loeschung(anzahl_ausleihanfragen):
             meldung=f"Zu diesem Gegenstandstyp gibt es {anzahl_ausleihanfragen} "
                     "Ausleihanfrage(n). Er kann nicht gelöscht werden.",
         )
+
+def pruefe_kategorie_organisation(kategorie_organisation_id, gegenstand_organisation_id):
+    """Prüft, ob die Kategorie zur Organisation des Gegenstandstyps gehört."""
+    if kategorie_organisation_id != gegenstand_organisation_id:
+        return {
+            "kategorie": [
+                "Die Kategorie gehört nicht zu dieser Organisation."
+            ]
+        }
+    return {}
+
+def _pruefe_referenzdaten_beschreibung(beschreibung):
+    if beschreibung is not None and len(beschreibung) > REFERENZDATEN_BESCHREIBUNG_MAX_LAENGE:
+        return {"beschreibung": [
+            f"Die Beschreibung darf höchstens {REFERENZDATEN_BESCHREIBUNG_MAX_LAENGE} Zeichen haben."
+        ]}
+    return {}
+
+
+def pruefe_referenzdaten_anlegen(daten):
+    fehler = pruefe_pflichtfelder(daten, PFLICHTFELDER_REFERENZDATEN)
+    fehler.update(pruefe_name(daten.get("name")))
+    fehler.update(_pruefe_referenzdaten_beschreibung(daten.get("beschreibung")))
+    _werfen_wenn_fehler(fehler)
+    
+def pruefe_referenzdaten_bearbeiten(aenderungen):
+    relevante_pflichtfelder = {
+        feld: meldung
+        for feld, meldung in PFLICHTFELDER_REFERENZDATEN.items()
+        if feld in aenderungen
+    }
+    fehler = pruefe_pflichtfelder(aenderungen, relevante_pflichtfelder)
+    fehler.update(pruefe_name(aenderungen.get("name")))
+    fehler.update(_pruefe_referenzdaten_beschreibung(aenderungen.get("beschreibung")))
+    _werfen_wenn_fehler(fehler)

@@ -4,6 +4,7 @@ Controller: nimmt HTTP-Anfragen an und gibt die Antwort zurück.
 Kennt keine Models. Daten kommen ausschließlich über den Service.
 Standort und Kategorie werden im Serializer über den Gegenstandstyp aufgelöst.
 """
+from django.conf import settings
 from rest_framework import mixins, status, viewsets
 from rest_framework.exceptions import NotAuthenticated
 from rest_framework.response import Response
@@ -22,8 +23,23 @@ from inventory.controller.serializers import (
     KategorieSchreibSerializer,
     StandortAusgabeSerializer,
     StandortSchreibSerializer,
+    StandortSerializer,
 )
-from inventory.service import exemplare, typen, kategorien, standorte
+from inventory.service import exemplare, typen, kategorien, standorte, organisationskontext
+
+
+def _organisation_id_ermitteln(*, ohne_demo_erlaubt=False):
+    if ohne_demo_erlaubt and not settings.INVENTAR_DEMO_ORGANISATION_SEED_KEY:
+        return None
+
+    organisation_id = organisationskontext.demo_organisation_id_lesen()
+
+    if organisation_id is None:
+        raise NotAuthenticated(
+            "Für die Inventarverwaltung muss eine Anmeldung eingerichtet sein."
+        )
+
+    return organisation_id
 
 
 class VerfügbareGegenstandsexemplarViewSet(viewsets.ReadOnlyModelViewSet):
@@ -127,6 +143,9 @@ class GegenstandstypViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         return typen.alle_lesen()
 
+    def get_organisation_id(self):
+        return _organisation_id_ermitteln(ohne_demo_erlaubt=True)
+
     def create(self, request):
         # 1. Format prüfen – Fehler → 400
         eingabe = GegenstandstypAnlegenSerializer(data=request.data)
@@ -134,7 +153,10 @@ class GegenstandstypViewSet(viewsets.ReadOnlyModelViewSet):
 
         # 2. Service aufrufen – fachliche Ablehnung → 400 mit Feldname
         try:
-            typ = typen.anlegen(eingabe.validated_data)
+            typ = typen.anlegen(
+                eingabe.validated_data,
+                organisation_id=self.get_organisation_id(),
+            )
         except typen.RegelVerstoss as verstoss:
             return Response(verstoss.feldfehler, status=status.HTTP_400_BAD_REQUEST)
 
@@ -182,10 +204,7 @@ class KategorieViewSet(
         return kategorien.alle_lesen(organisation_id)
 
     def get_organisation_id(self):
-        # Durch den Projekt-Resolver für authentifizierte Nutzer ersetzen.
-        raise NotAuthenticated(
-            "Für die Kategorienverwaltung muss eine Anmeldung eingerichtet sein."
-        )
+        return _organisation_id_ermitteln()
 
     def get_serializer_class(self):
         if self.action in ("create", "partial_update"):
@@ -196,10 +215,13 @@ class KategorieViewSet(
         eingabe = self.get_serializer(data=request.data)
         eingabe.is_valid(raise_exception=True)
 
-        objekt = kategorien.anlegen(
-            eingabe.validated_data,
-            organisation_id=self.get_organisation_id(),
-        )
+        try:
+            objekt = kategorien.anlegen(
+                eingabe.validated_data,
+                organisation_id=self.get_organisation_id(),
+            )
+        except kategorien.RegelVerstoss as verstoss:
+            return Response(verstoss.feldfehler, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             KategorieAusgabeSerializer(objekt).data,
             status=status.HTTP_201_CREATED,
@@ -213,11 +235,14 @@ class KategorieViewSet(
         )
         eingabe.is_valid(raise_exception=True)
 
-        aktualisiert = kategorien.bearbeiten(
-            objekt.pk,
-            eingabe.validated_data,
-            organisation_id=self.get_organisation_id(),
-        )
+        try:
+            aktualisiert = kategorien.bearbeiten(
+                objekt.pk,
+                eingabe.validated_data,
+                organisation_id=self.get_organisation_id(),
+            )
+        except kategorien.RegelVerstoss as verstoss:
+            return Response(verstoss.feldfehler, status=status.HTTP_400_BAD_REQUEST)
         if aktualisiert is None:
             return Response(
                 {"detail": "Kategorie nicht gefunden."},
@@ -233,16 +258,17 @@ class StandortViewSet(
     viewsets.GenericViewSet,
 ):
     def get_queryset(self):
+        if self.action == "list" and not settings.INVENTAR_DEMO_ORGANISATION_SEED_KEY:
+            return exemplare.standorte_lesen().filter(is_archiviert=False)
         organisation_id = self.get_organisation_id()
         return standorte.alle_lesen(organisation_id)
 
     def get_organisation_id(self):
-        # Durch den Projekt-Resolver für authentifizierte Nutzer ersetzen.
-        raise NotAuthenticated(
-            "Für die Standortverwaltung muss eine Anmeldung eingerichtet sein."
-        )
+        return _organisation_id_ermitteln()
 
     def get_serializer_class(self):
+        if self.action == "list" and not settings.INVENTAR_DEMO_ORGANISATION_SEED_KEY:
+            return StandortSerializer
         if self.action in ("create", "partial_update"):
             return StandortSchreibSerializer
         return StandortAusgabeSerializer
@@ -251,10 +277,13 @@ class StandortViewSet(
         eingabe = self.get_serializer(data=request.data)
         eingabe.is_valid(raise_exception=True)
 
-        objekt = standorte.anlegen(
-            eingabe.validated_data,
-            organisation_id=self.get_organisation_id(),
-        )
+        try:
+            objekt = standorte.anlegen(
+                eingabe.validated_data,
+                organisation_id=self.get_organisation_id(),
+            )
+        except standorte.RegelVerstoss as verstoss:
+            return Response(verstoss.feldfehler, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             StandortAusgabeSerializer(objekt).data,
             status=status.HTTP_201_CREATED,
@@ -268,11 +297,14 @@ class StandortViewSet(
         )
         eingabe.is_valid(raise_exception=True)
 
-        aktualisiert = standorte.bearbeiten(
-            objekt.pk,
-            eingabe.validated_data,
-            organisation_id=self.get_organisation_id(),
-        )
+        try:
+            aktualisiert = standorte.bearbeiten(
+                objekt.pk,
+                eingabe.validated_data,
+                organisation_id=self.get_organisation_id(),
+            )
+        except standorte.RegelVerstoss as verstoss:
+            return Response(verstoss.feldfehler, status=status.HTTP_400_BAD_REQUEST)
         if aktualisiert is None:
             return Response(
                 {"detail": "Standort nicht gefunden."},

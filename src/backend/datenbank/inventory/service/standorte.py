@@ -101,14 +101,16 @@ def bearbeiten(standort_id, aenderungen, *, organisation_id):
     return location_repository.aktualisieren(standort, aenderungen)
 
 @transaction.atomic
-def loeschen(standort_id, *, organisation_id):
+def loeschen(standort_id, *, organisation_id, vorschau=False):
     standort = einzel_lesen(standort_id, organisation_id)
     if standort is None:
         return None
 
     if location_repository.ist_verwendet(standort.id):
-        location_repository.archivieren(standort)
+        if not vorschau:
+            location_repository.archivieren(standort)
         return "archiviert"
 
-    location_repository.loeschen(standort)
+    if not vorschau:
+        location_repository.loeschen(standort)
     return "geloescht"

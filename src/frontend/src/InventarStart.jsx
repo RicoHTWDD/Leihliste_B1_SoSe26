@@ -8,8 +8,8 @@ const env = import.meta.env
 const rechteUrl = env.VITE_INVENTAR_RECHTE_URL
 const demo = env.DEV && env.VITE_INVENTAR_DEMO === 'true'
 const auswahlquellen = [
-  [referenzbereiche.categories, rechteUrl || env.VITE_INVENTAR_KATEGORIEN_URL],
-  [referenzbereiche.locations, rechteUrl || env.VITE_INVENTAR_STANDORTE_URL],
+  [referenzbereiche.categories, demo || rechteUrl || env.VITE_INVENTAR_KATEGORIEN_URL],
+  [referenzbereiche.locations, demo || rechteUrl || env.VITE_INVENTAR_STANDORTE_URL],
 ].filter(([, laden]) => laden).map(([bereich]) => bereich)
 
 export default function InventarStart() {
@@ -66,7 +66,7 @@ export default function InventarStart() {
         <Button onClick={() => setVersuch(alt => alt + 1)}>Erneut laden</Button>
       }>{warnung}</Alert> : null}
       <App canManageInventory={zugang?.erlaubt === true} capabilities={zugang?.capabilities}
-        darfReferenzdatenVerwalten={Boolean(rechteUrl) && zugang?.erlaubt === true}
+        darfReferenzdatenVerwalten={(demo || Boolean(rechteUrl)) && zugang?.erlaubt === true}
         onReferenzdatenGespeichert={auswahlAktualisieren} />
     </>
   )

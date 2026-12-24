@@ -28,6 +28,12 @@ SECRET_KEY = 'django-insecure-v)q6b*^rhio7ea78qz+zwz$hz6r2d7l1m(q)@&kr^fdt@&*dey
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
+# Optionale Organisationszuordnung für den lokalen Inventar-Demomodus.
+# Wird später durch den authentifizierten Nutzerkontext ersetzt.
+INVENTAR_DEMO_ORGANISATION_SEED_KEY = os.environ.get(
+    'INVENTAR_DEMO_ORGANISATION_SEED_KEY', ''
+)
+
 ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'backend']
 
 # Application definition

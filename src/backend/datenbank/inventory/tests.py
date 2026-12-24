@@ -117,6 +117,17 @@ class RegelnTest(SimpleTestCase):
 
 class ReferenzdatenRegelnTest(SimpleTestCase):
 
+    def test_beschreibung_mit_hoechstens_500_zeichen(self):
+        for pruefen in (regeln.pruefe_referenzdaten_anlegen,
+                        regeln.pruefe_referenzdaten_bearbeiten):
+            with self.subTest(pruefung=pruefen.__name__):
+                pruefen({"name": "Technik", "beschreibung": "x" * 500})
+                with self.assertRaises(RegelVerstoss) as fall:
+                    pruefen({"name": "Technik", "beschreibung": "x" * 501})
+                self.assertEqual(fall.exception.feldfehler, {
+                    "beschreibung": ["Die Beschreibung darf höchstens 500 Zeichen haben."],
+                })
+
     def test_anlegen_meldet_leere_pflichtfelder(self):
         with self.assertRaises(RegelVerstoss) as fall:
             regeln.pruefe_referenzdaten_anlegen({
@@ -170,6 +181,8 @@ class MitTestdaten(TestCase):
         self.org = Organisation.objects.create(
             name="HTW",
             organisationstyp="hochschule",
+            seed_key="test:organisation:htw",
+            is_seed=True,
         )
         self.org2 = Organisation.objects.create(
             name="Andere HTW",
@@ -280,6 +293,10 @@ class ExemplarApiTest(MitTestdaten):
         self.assertEqual(self.client.delete(f"{self.URL}9999/").status_code, 404)
 
 
+@override_settings(
+    DEBUG=True,
+    INVENTAR_DEMO_ORGANISATION_SEED_KEY="test:organisation:htw",
+)
 class TypApiTest(MitTestdaten):
     URL = "/api/inventory/typen/"
 
@@ -296,6 +313,8 @@ class TypApiTest(MitTestdaten):
         r = self.client.post(self.URL, self.typ_daten(), format="json")
         self.assertEqual(r.status_code, 201)
         self.assertEqual(len(r.json()["exemplare"]), 1)
+        angelegter_typ = Gegenstandstyp.objects.get(pk=r.json()["id"])
+        self.assertEqual(angelegter_typ.organisation_id, self.org.id)
 
     def test_anlegen_ohne_exemplar_400(self):
         r = self.client.post(self.URL, self.typ_daten(exemplare=[]), format="json")
@@ -328,13 +347,17 @@ class TypApiTest(MitTestdaten):
         self.assertEqual(self.client.delete(f"{self.URL}9999/").status_code, 404)
 
 
+@override_settings(
+    DEBUG=True,
+    INVENTAR_DEMO_ORGANISATION_SEED_KEY="test:organisation:htw",
+)
 class StandortAmExemplarApiTest(MitTestdaten):
     """Standort gehört zum Exemplar (PO in #47) und wird aus der Liste gewählt."""
     URL = "/api/inventory/exemplare/"
 
 
     def test_standort_liste_liefert_id_und_name(self):
-        lager = Standort.objects.create(organisation=self.org, name="Lager")
+        lager = self.lager
 
         response = self.client.get("/api/inventory/standorte/")
 
@@ -363,7 +386,7 @@ class StandortAmExemplarApiTest(MitTestdaten):
         r = self.client.post(self.URL, exemplar(gegenstand=self.typ.id, standort=9999,
                                                 inventarnummer="INV-3"), format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.json()["standort"], ["Dieser Standort existiert nicht."])
+        self.assertEqual(r.json()["standort"], ["Dieser Standort ist nicht verfügbar oder gehört nicht zu dieser Organisation."])
 
     def test_standort_eines_exemplars_aendern(self):
         lager = self.lager
@@ -373,12 +396,150 @@ class StandortAmExemplarApiTest(MitTestdaten):
         self.e2.refresh_from_db()
         self.assertEqual(self.e2.standort, self.standort)           # anderes Exemplar unverändert
 
+    def test_archivierter_standort_darf_nur_beibehalten_werden(self):
+        self.standort.is_archiviert = True
+        self.standort.save(update_fields=["is_archiviert"])
+        self.e2.standort = self.lager
+        self.e2.save(update_fields=["standort"])
+        daten = {"standort": self.standort.id, "inventarnummer": "INV-NEU"}
+
+        self.assertEqual(self.client.patch(f"{self.URL}{self.e1.id}/", daten, format="json").status_code, 200)
+        antwort = self.client.patch(
+            f"{self.URL}{self.e2.id}/", {"standort": self.standort.id}, format="json",
+        )
+        self.assertEqual(antwort.status_code, 400)
+        self.assertIn("standort", antwort.json())
+        self.e1.refresh_from_db()
+        self.e2.refresh_from_db()
+        self.assertEqual(self.e1.standort_id, self.standort.id)
+        self.assertEqual(self.e1.inventarnummer, "INV-NEU")
+        self.assertEqual(self.e2.standort_id, self.lager.id)
+
     def test_typ_anlegen_exemplar_mit_unbekanntem_standort_400(self):
         daten = self.typ_daten()
         daten["exemplare"][0]["standort"] = 9999
         r = self.client.post("/api/inventory/typen/", daten, format="json")
         self.assertEqual(r.status_code, 400)
         self.assertIn("standort", r.json()["exemplare"]["0"])
+
+
+@override_settings(
+    DEBUG=True,
+    INVENTAR_DEMO_ORGANISATION_SEED_KEY="test:organisation:htw",
+)
+class DemoOrganisationskontextApiTest(MitTestdaten):
+    URL = "/api/inventory/kategorien/"
+
+    def test_kategorienliste_verwendet_seed_organisation(self):
+        Kategorie.objects.create(
+            organisation=self.org2,
+            name="Fremde Kategorie",
+            beschreibung="Gehört einer anderen Organisation",
+        )
+
+        response = self.client.get(self.URL)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [eintrag["id"] for eintrag in response.json()["results"]],
+            [self.kategorie.id],
+        )
+
+    @override_settings(INVENTAR_DEMO_ORGANISATION_SEED_KEY="")
+    def test_ohne_demo_bleibt_referenzdatenverwaltung_gesperrt(self):
+        antworten = (
+            self.client.get(self.URL),
+            self.client.get(f"/api/inventory/standorte/{self.standort.pk}/"),
+            self.client.post("/api/inventory/standorte/", {
+                "name": "Neu", "beschreibung": "Test",
+            }, format="json"),
+        )
+
+        for antwort in antworten:
+            with self.subTest(pfad=antwort.wsgi_request.path):
+                self.assertEqual(antwort.status_code, 403)
+                self.assertEqual(antwort.data["detail"].code, "not_authenticated")
+
+    def test_standortliste_und_typ_anlegen_mit_und_ohne_demo(self):
+        ort = Standort.objects.create(
+            organisation=self.org2, name="Anderer Standort", beschreibung="Test",
+        )
+        kategorie = Kategorie.objects.create(
+            organisation=self.org2, name="Andere Kategorie", beschreibung="Test",
+        )
+        url = "/api/inventory/standorte/"
+        liste = self.client.get(url)
+        self.assertEqual(liste.status_code, 200)
+        self.assertEqual({e["id"] for e in liste.json()["results"]}, {self.lager.id, self.standort.id})
+        daten = self.typ_daten(kategorie=kategorie.id)
+        daten["exemplare"][0]["standort"] = ort.id
+        antwort = self.client.post("/api/inventory/typen/", daten, format="json")
+        self.assertEqual(antwort.status_code, 400)
+        self.assertIn("kategorie", antwort.json())
+
+        with override_settings(INVENTAR_DEMO_ORGANISATION_SEED_KEY=""):
+            liste = self.client.get(url)
+            self.assertEqual(liste.status_code, 200)
+            self.assertEqual(liste.json()["results"], [
+                {"id": ort.id, "name": ort.name},
+                {"id": self.lager.id, "name": self.lager.name},
+                {"id": self.standort.id, "name": self.standort.name},
+            ])
+            antwort = self.client.post("/api/inventory/typen/", daten, format="json")
+            self.assertEqual(antwort.status_code, 201)
+            typ = Gegenstandstyp.objects.get(pk=antwort.json()["id"])
+            self.assertEqual(typ.organisation_id, self.org2.id)
+
+    def test_fremde_zuordnungen_mit_und_ohne_demo(self):
+        ort = Standort.objects.create(
+            organisation=self.org2, name="Fremder Standort", beschreibung="Test",
+        )
+        kategorie = Kategorie.objects.create(
+            organisation=self.org2, name="Fremde Kategorie", beschreibung="Test",
+        )
+        for key in ("test:organisation:htw", ""):
+            with self.subTest(key=key), override_settings(INVENTAR_DEMO_ORGANISATION_SEED_KEY=key):
+                antwort = self.client.post(
+                    "/api/inventory/typen/", self.typ_daten(kategorie=kategorie.id), format="json",
+                )
+                self.assertEqual(antwort.status_code, 400)
+                self.assertIn("kategorie", antwort.json())
+
+                daten = self.typ_daten()
+                daten["exemplare"].append(dict(
+                    daten["exemplare"][0], standort=ort.id, inventarnummer="B-2",
+                ))
+                antwort = self.client.post("/api/inventory/typen/", daten, format="json")
+                self.assertEqual(antwort.status_code, 400)
+                self.assertIn("standort", antwort.json()["exemplare"]["1"])
+                self.assertFalse(Gegenstandstyp.objects.filter(name="Beamer").exists())
+
+    @override_settings(INVENTAR_DEMO_ORGANISATION_SEED_KEY="")
+    def test_ohne_demo_ungueltiger_oder_fehlender_erster_standort(self):
+        daten = self.typ_daten()
+        daten["exemplare"][0]["standort"] = 9999
+        antwort = self.client.post("/api/inventory/typen/", daten, format="json")
+        self.assertEqual(antwort.status_code, 400)
+        self.assertIn("standort", antwort.json()["exemplare"]["0"])
+
+        del daten["exemplare"][0]["standort"]
+        antwort = self.client.post("/api/inventory/typen/", daten, format="json")
+        self.assertEqual(antwort.status_code, 400)
+        self.assertIn("standort", antwort.json()["exemplare"]["0"])
+
+    @override_settings(INVENTAR_DEMO_ORGANISATION_SEED_KEY="test:organisation:unbekannt")
+    def test_fehlende_seed_organisation_weist_anfrage_ab(self):
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+
+    def test_organisation_ohne_seed_markierung_weist_anfrage_ab(self):
+        self.org.is_seed = False
+        self.org.save(update_fields=["is_seed"])
+
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+
+    @override_settings(DEBUG=False)
+    def test_deaktiviertes_debug_weist_anfrage_ab(self):
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
 
 
 def bilddatei(name="foto.png", format="PNG", gross=False):
@@ -530,6 +691,106 @@ class ReferenzdatenApiTest(MitTestdaten):
         self.assertEqual(response.status_code, 400)
         self.assertIn("beschreibung", response.data)
         self.assertFalse(Standort.objects.filter(name="Raum B 202").exists())
+
+
+@override_settings(
+    DEBUG=True,
+    INVENTAR_DEMO_ORGANISATION_SEED_KEY="test:organisation:htw",
+)
+class ReferenzdatenValidierungApiTest(MitTestdaten):
+    def setUp(self):
+        super().setUp()
+        self.referenzdaten = (
+            ("/api/inventory/kategorien/", self.kategorie),
+            ("/api/inventory/standorte/", self.standort),
+        )
+
+    def test_duplikate_beim_anlegen_und_bearbeiten_sind_namensfehler(self):
+        erwartet = {"name": ["Dieser Name wird in der Organisation bereits verwendet."]}
+        for url, objekt in self.referenzdaten:
+            with self.subTest(url=url):
+                model = type(objekt)
+                anderes_objekt = model.objects.create(
+                    organisation=self.org, name="Belegt", beschreibung="Unverändert",
+                )
+
+                angelegt = self.client.post(url, {
+                    "name": f" {objekt.name} ", "beschreibung": "Duplikat",
+                }, format="json")
+                bearbeitet = self.client.patch(f"{url}{anderes_objekt.pk}/", {
+                    "name": objekt.name, "beschreibung": "Geändert",
+                }, format="json")
+
+                for antwort in (angelegt, bearbeitet):
+                    with self.subTest(methode=antwort.wsgi_request.method):
+                        self.assertEqual(antwort.status_code, 400)
+                        self.assertEqual(antwort.json(), erwartet)
+                self.assertEqual(model.objects.filter(organisation=self.org, name=objekt.name).count(), 1)
+                anderes_objekt.refresh_from_db()
+                self.assertEqual(anderes_objekt.name, "Belegt")
+                self.assertEqual(anderes_objekt.beschreibung, "Unverändert")
+
+    def test_name_einer_anderen_organisation_ist_bei_partiellem_patch_erlaubt(self):
+        for url, objekt in self.referenzdaten:
+            with self.subTest(url=url):
+                type(objekt).objects.create(
+                    organisation=self.org2, name="Gemeinsamer Name", beschreibung="Fremd",
+                )
+                bisherige_beschreibung = objekt.beschreibung
+
+                antwort = self.client.patch(f"{url}{objekt.pk}/", {
+                    "name": "  Gemeinsamer Name  ",
+                }, format="json")
+
+                self.assertEqual(antwort.status_code, 200)
+                objekt.refresh_from_db()
+                self.assertEqual(objekt.name, "Gemeinsamer Name")
+                self.assertEqual(objekt.beschreibung, bisherige_beschreibung)
+
+    def test_pflichtfelder_fehlen_oder_sind_leer(self):
+        for url, objekt in self.referenzdaten:
+            with self.subTest(url=url):
+                antwort = self.client.post(url, {}, format="json")
+                self.assertEqual(antwort.status_code, 400)
+                self.assertEqual(set(antwort.data), {"name", "beschreibung"})
+                self.assertEqual(antwort.data["name"][0].code, "required")
+                self.assertEqual(antwort.data["beschreibung"][0].code, "required")
+
+            for feld, leere_eingabe, fehlercode in (
+                ("name", " \t ", "blank"),
+                ("beschreibung", None, "null"),
+            ):
+                with self.subTest(url=url, feld=feld):
+                    antwort = self.client.patch(f"{url}{objekt.pk}/", {
+                        feld: leere_eingabe,
+                    }, format="json")
+                    self.assertEqual(antwort.status_code, 400)
+                    self.assertEqual(set(antwort.data), {feld})
+                    self.assertEqual(antwort.data[feld][0].code, fehlercode)
+
+    def test_beschreibungsgrenze_beim_anlegen_und_bearbeiten(self):
+        for url, _ in self.referenzdaten:
+            with self.subTest(url=url):
+                zu_lang = self.client.post(url, {
+                    "name": "Neu", "beschreibung": "x" * 501,
+                }, format="json")
+                self.assertEqual(zu_lang.status_code, 400)
+                self.assertEqual(zu_lang.data["beschreibung"][0].code, "max_length")
+
+                angelegt = self.client.post(url, {
+                    "name": "Neu", "beschreibung": "x" * 500,
+                }, format="json")
+                self.assertEqual(angelegt.status_code, 201)
+
+                detail_url = f"{url}{angelegt.json()['id']}/"
+                zu_lang = self.client.patch(detail_url, {"beschreibung": "y" * 501}, format="json")
+                self.assertEqual(zu_lang.status_code, 400)
+                self.assertEqual(zu_lang.data["beschreibung"][0].code, "max_length")
+                self.assertEqual(self.client.get(detail_url).json()["beschreibung"], "x" * 500)
+
+                bearbeitet = self.client.patch(detail_url, {"beschreibung": "y" * 500}, format="json")
+                self.assertEqual(bearbeitet.status_code, 200)
+                self.assertEqual(bearbeitet.json()["beschreibung"], "y" * 500)
 
 
 MEDIA_TEST = tempfile.mkdtemp()   # Bilder der Tests landen hier, nicht in media/
@@ -746,11 +1007,19 @@ class ServiceTest(MitTestdaten):
 
         aktualisierter_typ = typen.bearbeiten(
             self.typ.id,
-            {"name": "Laptop aktualisiert"},
+            {"name": "Laptop aktualisiert", "kategorie": self.kategorie.id},
         )
 
         self.assertEqual(aktualisierter_typ.kategorie_id, self.kategorie.id)
         self.assertEqual(aktualisierter_typ.name, "Laptop aktualisiert")
+
+        andere_kategorie = Kategorie.objects.create(
+            organisation=self.org, name="Andere", beschreibung="Andere Kategorie",
+            is_archiviert=True,
+        )
+        with self.assertRaises(RegelVerstoss) as fall:
+            typen.bearbeiten(self.typ.id, {"kategorie": andere_kategorie.id})
+        self.assertIn("kategorie", fall.exception.feldfehler)
 
     def test_archivierter_standort_wird_beim_neuen_exemplar_abgelehnt(self):
         self.standort.is_archiviert = True
@@ -924,25 +1193,25 @@ class CategoryRepositoryTest(MitTestdaten):
         self.assertEqual(aktualisiert.id, kategorie_id)
         self.assertEqual(aktualisiert.organisation_id, self.org.id)
         self.assertEqual(self.typ.kategorie_id, kategorie_id)
-        
-        def test_archivierter_eintrag_nur_mit_option_auffindbar(self):
-            self.kategorie.is_archiviert = True
-            self.kategorie.save(update_fields=["is_archiviert"])
 
-            self.assertIsNotNone(
-                category_repository.hole_fuer_organisation(
-                    self.kategorie.id,
-                    self.org.id,
-                )
+    def test_archivierter_eintrag_nur_mit_option_auffindbar(self):
+        self.kategorie.is_archiviert = True
+        self.kategorie.save(update_fields=["is_archiviert"])
+
+        self.assertIsNotNone(
+            category_repository.hole_fuer_organisation(
+                self.kategorie.id,
+                self.org.id,
             )
-            self.assertIsNone(
-                category_repository.hole_fuer_organisation(
-                    self.kategorie.id,
-                    self.org.id,
-                    include_archivierte=False,
-                )
+        )
+        self.assertIsNone(
+            category_repository.hole_fuer_organisation(
+                self.kategorie.id,
+                self.org.id,
+                include_archivierte=False,
             )
-            
+        )
+
     def test_archivierte_kategorie_bleibt_in_verwaltungsliste_sichtbar(self):
         self.kategorie.is_archiviert = True
         self.kategorie.save(update_fields=["is_archiviert"])
@@ -1028,25 +1297,25 @@ class LocationRepositoryTest(MitTestdaten):
         self.assertEqual(aktualisiert.id, standort_id)
         self.assertEqual(aktualisiert.organisation_id, self.org.id)
         self.assertEqual(self.e1.standort_id, standort_id)
-        
-        def test_archivierter_eintrag_nur_mit_option_auffindbar(self):
-            self.kategorie.is_archiviert = True
-            self.kategorie.save(update_fields=["is_archiviert"])
 
-            self.assertIsNotNone(
-                category_repository.hole_fuer_organisation(
-                    self.kategorie.id,
-                    self.org.id,
-                )
+    def test_archivierter_eintrag_nur_mit_option_auffindbar(self):
+        self.standort.is_archiviert = True
+        self.standort.save(update_fields=["is_archiviert"])
+
+        self.assertIsNotNone(
+            location_repository.hole_fuer_organisation(
+                self.standort.id,
+                self.org.id,
             )
-            self.assertIsNone(
-                category_repository.hole_fuer_organisation(
-                    self.kategorie.id,
-                    self.org.id,
-                    include_archivierte=False,
-                )
+        )
+        self.assertIsNone(
+            location_repository.hole_fuer_organisation(
+                self.standort.id,
+                self.org.id,
+                include_archivierte=False,
             )
-            
+        )
+
     def test_archivierter_standort_bleibt_in_verwaltungsliste_sichtbar(self):
         self.standort.is_archiviert = True
         self.standort.save(update_fields=["is_archiviert"])
@@ -1094,6 +1363,21 @@ class AdminTest(MitTestdaten):
         User.objects.create_superuser("admin", "a@a.de", "pw")
         self.client.login(username="admin", password="pw")
 
+    def test_typ_mit_archivierter_kategorie_bearbeiten(self):
+        self.kategorie.is_archiviert = True
+        self.kategorie.save(update_fields=["is_archiviert"])
+        antwort = self.client.post(f"/admin/inventory/gegenstandstyp/{self.typ.id}/change/", {
+            "name": "Laptop aktualisiert",
+            "beschreibung": self.typ.beschreibung,
+            "kategorie": self.kategorie.id,
+            "maximale_ausleihzeit": self.typ.maximale_ausleihzeit,
+        })
+
+        self.assertEqual(antwort.status_code, 302)
+        self.typ.refresh_from_db()
+        self.assertEqual(self.typ.name, "Laptop aktualisiert")
+        self.assertEqual(self.typ.kategorie_id, self.kategorie.id)
+
     def test_anlegen_defekt_verfuegbar_abgelehnt(self):
         self.client.post("/admin/inventory/gegenstandsexemplar/add/",
                          exemplar(gegenstand=self.typ.id, standort=self.standort.id, inventarnummer="INV-3", zustand="defekt"))
@@ -1106,14 +1390,54 @@ class AdminTest(MitTestdaten):
         self.assertTrue(Gegenstandsexemplar.objects.filter(id=self.e2.id).exists())    # bleibt
         
     def _admin_aktion_ausfuehren(self, url, objekt_id):
-        return self.client.post(
-            url,
-            {
-                "action": "loeschen_oder_archivieren",
-                "_selected_action": [str(objekt_id)],
-                "index": "0",
-            },
-        )
+        daten = {"action": "loeschen_oder_archivieren", "_selected_action": [objekt_id]}
+        vorschau = self.client.post(url, {**daten, "index": "0"})
+        self.assertEqual(vorschau.status_code, 200)
+        return self.client.post(url, {
+            **daten, "bestaetigen": "1", "vorschau": vorschau.context["vorschau"],
+        })
+
+    def test_vorschau_abbrechen_und_geaenderte_verwendung(self):
+        for url, benutzt, zuordnung, feld in (
+            ("/admin/inventory/kategorie/", self.kategorie, self.typ, "kategorie"),
+            ("/admin/inventory/standort/", self.standort, self.e1, "standort"),
+        ):
+            with self.subTest(url=url):
+                frei = type(benutzt).objects.create(
+                    organisation=self.org, name="Unbenutzt", beschreibung="Test",
+                )
+                daten = {
+                    "action": "loeschen_oder_archivieren",
+                    "_selected_action": [benutzt.pk, frei.pk],
+                }
+                vorschau = self.client.post(url, {**daten, "index": "0"})
+                self.assertEqual(vorschau.context["archivieren"], [benutzt.name])
+                self.assertEqual(vorschau.context["loeschen"], [frei.name])
+                self.assertContains(vorschau, "endgültig gelöscht")
+                self.assertContains(vorschau, f'href="{url}" class="button">Abbrechen</a>')
+                self.assertContains(self.client.get(url), "Aktiv")
+                benutzt.refresh_from_db()
+                frei.refresh_from_db()
+                self.assertFalse(benutzt.is_archiviert)
+                self.assertFalse(frei.is_archiviert)
+
+                setattr(zuordnung, feld, frei)
+                zuordnung.save(update_fields=[feld])
+                daten.update(bestaetigen="1", vorschau=vorschau.context["vorschau"])
+                erneut = self.client.post(url, daten)
+                self.assertEqual(erneut.status_code, 200)
+                self.assertTrue(erneut.context["geaendert"])
+                self.assertIn(frei.name, erneut.context["archivieren"])
+                frei.refresh_from_db()
+                benutzt.refresh_from_db()
+                self.assertFalse(frei.is_archiviert)
+                self.assertFalse(benutzt.is_archiviert)
+
+                daten["vorschau"] = erneut.context["vorschau"]
+                self.assertEqual(self.client.post(url, daten).status_code, 302)
+                frei.refresh_from_db()
+                self.assertTrue(frei.is_archiviert)
+                self.assertContains(self.client.get(url), "Archiviert")
 
     def test_kategorie_admin_aktion_archiviert_verwendete_kategorie(self):
         response = self._admin_aktion_ausfuehren(

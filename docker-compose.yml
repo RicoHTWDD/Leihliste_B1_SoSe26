@@ -15,7 +15,7 @@ services:
       MYSQL_USER: leihliste_user
       MYSQL_PASSWORD: leihliste_pass
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     # Volume verhindert Datenverlust bei Neustart
     volumes:
       - db_daten:/var/lib/mysql
@@ -31,7 +31,7 @@ services:
   backend:
     build: ./src/backend/datenbank
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     # Wartet bis Datenbank wirklich bereit ist
     depends_on:
       datenbank:
@@ -42,6 +42,7 @@ services:
       DB_PASSWORD: leihliste_pass
       DB_HOST: datenbank
       DB_PORT: 3306
+      INVENTAR_DEMO_ORGANISATION_SEED_KEY: ${INVENTAR_DEMO_ORGANISATION_SEED_KEY:-}
     # Damit Änderungen direkt in Container synchronisiert werden und dieser nicht immer manuell neu gebaut werden muss
     volumes:
       - ./src/backend/datenbank:/app
@@ -58,11 +59,12 @@ services:
     image: node:22-alpine
     working_dir: /app
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     depends_on:
       - backend
     environment:
       API_PROXY_TARGET: http://backend:8000
+      VITE_INVENTAR_DEMO: ${VITE_INVENTAR_DEMO:-false}
       VITE_INVENTAR_STANDORTE_URL: /api/inventory/standorte/
     volumes:
       - ./src/frontend:/app

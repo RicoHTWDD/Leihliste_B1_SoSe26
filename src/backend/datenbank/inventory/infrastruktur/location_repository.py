@@ -13,6 +13,14 @@ def alle_fuer_organisation(organisation_id, *, include_archivierte=True):
     return standorte.order_by("name")
 
 
+def organisation_id_fuer_standort(standort_id):
+    return (
+        Standort.objects.filter(pk=standort_id, is_archiviert=False)
+        .values_list("organisation_id", flat=True)
+        .first()
+    )
+
+
 def hole_fuer_organisation(
     standort_id,
     organisation_id,

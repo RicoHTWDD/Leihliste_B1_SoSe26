@@ -96,11 +96,11 @@ def _bild_nach_commit_loeschen(storage, dateiname):
         )
 
 
-def standort_laden(standort_id, organisation_id):
+def standort_laden(standort_id, organisation_id, *, include_archivierte=False):
     standort = location_repository.hole_fuer_organisation(
         standort_id,
         organisation_id,
-        include_archivierte=False,
+        include_archivierte=include_archivierte,
     )
     if standort is None:
         raise RegelVerstoss(
@@ -194,7 +194,11 @@ def bearbeiten(id, aenderungen):
     # 3. Änderungen übernehmen
     for feld, wert in aenderungen.items():
         if feld == "standort":
-            exemplar.standort = standort_laden(wert, exemplar.gegenstand.organisation_id)
+            exemplar.standort = standort_laden(
+                wert,
+                exemplar.gegenstand.organisation_id,
+                include_archivierte=wert == exemplar.standort_id,
+            )
         elif feld == "bild":
             if wert is None:
                 exemplar.bild = None
@@ -255,6 +259,7 @@ def bearbeiten_pruefen(id, aenderungen):
         standort_laden(
             aenderungen["standort"],
             exemplar.gegenstand.organisation_id,
+            include_archivierte=aenderungen["standort"] == exemplar.standort_id,
         )
 
 

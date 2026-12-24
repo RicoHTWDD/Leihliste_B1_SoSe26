@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from inventory.domaene.regeln import REFERENZDATEN_BESCHREIBUNG_MAX_LAENGE
 from inventory.infrastruktur.models import Gegenstandsexemplar, Gegenstandstyp, Standort, Verfuegbarkeitsstatus, Zustand, Kategorie
 
 
@@ -317,7 +318,10 @@ class StandortAusgabeSerializer(ReferenzdatenAusgabeSerializer):
 
 class ReferenzdatenSchreibSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=100, allow_blank=False)
-    beschreibung = serializers.CharField(allow_blank=False)
+    beschreibung = serializers.CharField(
+        max_length=REFERENZDATEN_BESCHREIBUNG_MAX_LAENGE,
+        allow_blank=False,
+    )
 
 
 class KategorieSchreibSerializer(ReferenzdatenSchreibSerializer):

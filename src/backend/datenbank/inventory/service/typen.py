@@ -95,9 +95,18 @@ def anlegen(daten, *, organisation_id):
     """
     Legt einen Gegenstandstyp samt Exemplaren innerhalb einer Organisation an.
 
-    Die Organisation muss aus dem autorisierten Nutzerkontext kommen.
+    Ohne Demokontext bestimmt der Standort des ersten Exemplars die Organisation.
     """
     regeln.pruefe_typ_anlegen(daten)
+
+    if organisation_id is None:
+        organisation_id = location_repository.organisation_id_fuer_standort(
+            daten["exemplare"][0]["standort"]
+        )
+        if organisation_id is None:
+            raise RegelVerstoss(feldfehler={"exemplare": {0: {
+                "standort": ["Dieser Standort ist nicht verfügbar."],
+            }}})
 
     kategorie = _kategorie_laden(daten, organisation_id)
     _kategorie_organisation_pruefen(kategorie, organisation_id)
@@ -157,7 +166,11 @@ def bearbeiten(id, aenderungen):
 
     regeln.pruefe_typ_bearbeiten(aenderungen)
 
-    kategorie = _kategorie_laden(aenderungen, typ.organisation_id)
+    kategorie = _kategorie_laden(
+        aenderungen,
+        typ.organisation_id,
+        include_archivierte=aenderungen.get("kategorie") == typ.kategorie_id,
+    )
     if kategorie is None:
         kategorie = typ.kategorie
 
@@ -184,7 +197,11 @@ def bearbeiten_pruefen(
     regeln.pruefe_typ_bearbeiten(aenderungen)
 
     if "kategorie" in aenderungen:
-        kategorie = _kategorie_laden(aenderungen, organisation_id)
+        kategorie = _kategorie_laden(
+            aenderungen,
+            organisation_id,
+            include_archivierte=aenderungen["kategorie"] == aktuelle_kategorie_id,
+        )
     else:
         kategorie = category_repository.hole_fuer_organisation(
             aktuelle_kategorie_id,

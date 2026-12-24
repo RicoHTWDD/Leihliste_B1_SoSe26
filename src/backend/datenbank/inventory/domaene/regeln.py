@@ -34,6 +34,7 @@ ZUSTAENDE_NICHT_VERFUEGBAR = ("defekt", "verloren")
 VERFUEGBAR = "verfuegbar"
 
 NAME_MAX_LAENGE = 100
+REFERENZDATEN_BESCHREIBUNG_MAX_LAENGE = 500
 # Bild am Exemplar (Nur ein Bild, nur JPG/PNG, höchstens 200 kB)
 BILD_ENDUNGEN = (".jpg", ".jpeg", ".png")
 BILD_MAX_BYTES = 200 * 1024
@@ -231,9 +232,18 @@ def pruefe_kategorie_organisation(kategorie_organisation_id, gegenstand_organisa
         }
     return {}
 
+def _pruefe_referenzdaten_beschreibung(beschreibung):
+    if beschreibung is not None and len(beschreibung) > REFERENZDATEN_BESCHREIBUNG_MAX_LAENGE:
+        return {"beschreibung": [
+            f"Die Beschreibung darf höchstens {REFERENZDATEN_BESCHREIBUNG_MAX_LAENGE} Zeichen haben."
+        ]}
+    return {}
+
+
 def pruefe_referenzdaten_anlegen(daten):
     fehler = pruefe_pflichtfelder(daten, PFLICHTFELDER_REFERENZDATEN)
     fehler.update(pruefe_name(daten.get("name")))
+    fehler.update(_pruefe_referenzdaten_beschreibung(daten.get("beschreibung")))
     _werfen_wenn_fehler(fehler)
     
 def pruefe_referenzdaten_bearbeiten(aenderungen):
@@ -244,4 +254,5 @@ def pruefe_referenzdaten_bearbeiten(aenderungen):
     }
     fehler = pruefe_pflichtfelder(aenderungen, relevante_pflichtfelder)
     fehler.update(pruefe_name(aenderungen.get("name")))
+    fehler.update(_pruefe_referenzdaten_beschreibung(aenderungen.get("beschreibung")))
     _werfen_wenn_fehler(fehler)

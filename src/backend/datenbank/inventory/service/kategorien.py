@@ -107,14 +107,16 @@ def bearbeiten(kategorie_id, aenderungen, *, organisation_id):
     return category_repository.aktualisieren(kategorie, aenderungen)
 
 @transaction.atomic
-def loeschen(kategorie_id, *, organisation_id):
+def loeschen(kategorie_id, *, organisation_id, vorschau=False):
     kategorie = einzel_lesen(kategorie_id, organisation_id)
     if kategorie is None:
         return None
 
     if category_repository.ist_verwendet(kategorie.id):
-        category_repository.archivieren(kategorie)
+        if not vorschau:
+            category_repository.archivieren(kategorie)
         return "archiviert"
 
-    category_repository.loeschen(kategorie)
+    if not vorschau:
+        category_repository.loeschen(kategorie)
     return "geloescht"

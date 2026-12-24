@@ -203,7 +203,10 @@ class KategorieAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
-    @admin.action(description="Löschen oder archivieren (bei Verwendung)")
+    def has_entfernen_permission(self, request):
+        return self.has_change_permission(request) and super().has_delete_permission(request)
+
+    @admin.action(permissions=["entfernen"], description="Löschen oder archivieren (bei Verwendung)")
     def loeschen_oder_archivieren(self, request, queryset):
         return _entfernung_bestaetigen(self, request, queryset, kategorien, "Kategorie(n)")
 
@@ -246,7 +249,10 @@ class StandortAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
-    @admin.action(description="Löschen oder archivieren (bei Verwendung)")
+    def has_entfernen_permission(self, request):
+        return self.has_change_permission(request) and super().has_delete_permission(request)
+
+    @admin.action(permissions=["entfernen"], description="Löschen oder archivieren (bei Verwendung)")
     def loeschen_oder_archivieren(self, request, queryset):
         return _entfernung_bestaetigen(self, request, queryset, standorte, "Standort(e)")
 

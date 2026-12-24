@@ -15,7 +15,7 @@ services:
       MYSQL_USER: leihliste_user
       MYSQL_PASSWORD: leihliste_pass
     ports:
-      - "127.0.0.1:3306:3306"
+      - "3306:3306"
     # Volume verhindert Datenverlust bei Neustart
     volumes:
       - db_daten:/var/lib/mysql
@@ -31,7 +31,7 @@ services:
   backend:
     build: ./src/backend/datenbank
     ports:
-      - "127.0.0.1:8000:8000"
+      - "8000:8000"
     # Wartet bis Datenbank wirklich bereit ist
     depends_on:
       datenbank:
@@ -59,7 +59,7 @@ services:
     image: node:22-alpine
     working_dir: /app
     ports:
-      - "127.0.0.1:5173:5173"
+      - "5173:5173"
     depends_on:
       - backend
     environment:

@@ -19,7 +19,7 @@ from PIL import Image
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient
 
@@ -641,6 +641,10 @@ class ReferenzdatenApiTest(MitTestdaten):
         standort = Standort.objects.get(name="Raum A 101")
         self.assertEqual(standort.organisation_id, self.org.id)
 
+    @override_settings(
+        DEBUG=True,
+        INVENTAR_DEMO_ORGANISATION_SEED_KEY="test:organisation:htw",
+    )
     def test_standorte_liste_und_detail_beachten_organisation(self):
         fremder_standort = Standort.objects.create(
             organisation=self.org2,
@@ -1396,6 +1400,50 @@ class AdminTest(MitTestdaten):
         return self.client.post(url, {
             **daten, "bestaetigen": "1", "vorschau": vorschau.context["vorschau"],
         })
+
+    def test_sammelaktion_prueft_berechtigungen_auch_bei_bestaetigung(self):
+        leser = User.objects.create_user("leser", is_staff=True)
+        verwalter = User.objects.create_user("verwalter", is_staff=True)
+        for benutzt in (self.kategorie, self.standort):
+            model = type(benutzt)
+            name = model._meta.model_name
+            url = f"/admin/inventory/{name}/"
+            with self.subTest(model=name):
+                rechte = Permission.objects.filter(content_type__app_label="inventory")
+                leser.user_permissions.add(rechte.get(codename=f"view_{name}"))
+                verwalter.user_permissions.add(*rechte.filter(
+                    codename__in=[f"change_{name}", f"delete_{name}"],
+                ))
+                frei = model.objects.create(
+                    organisation=self.org, name="Unbenutzt", beschreibung="Test",
+                )
+                daten = {
+                    "action": "loeschen_oder_archivieren",
+                    "_selected_action": [benutzt.pk, frei.pk],
+                }
+
+                self.client.force_login(leser)
+                self.assertNotContains(self.client.get(url), 'value="loeschen_oder_archivieren"')
+                abgelehnt = self.client.post(url, {**daten, "index": "0"})
+                self.assertTemplateNotUsed(abgelehnt, "admin/inventory/entfernung_bestaetigen.html")
+
+                self.client.force_login(verwalter)
+                self.assertContains(self.client.get(url), 'value="loeschen_oder_archivieren"')
+                vorschau = self.client.post(url, {**daten, "index": "0"})
+                self.assertEqual(vorschau.status_code, 200)
+                daten.update(bestaetigen="1", vorschau=vorschau.context["vorschau"])
+
+                self.client.force_login(leser)
+                self.client.post(url, daten)
+                benutzt.refresh_from_db()
+                self.assertFalse(benutzt.is_archiviert)
+                self.assertTrue(model.objects.filter(pk=frei.pk).exists())
+
+                self.client.force_login(verwalter)
+                self.assertEqual(self.client.post(url, daten).status_code, 302)
+                benutzt.refresh_from_db()
+                self.assertTrue(benutzt.is_archiviert)
+                self.assertFalse(model.objects.filter(pk=frei.pk).exists())
 
     def test_vorschau_abbrechen_und_geaenderte_verwendung(self):
         for url, benutzt, zuordnung, feld in (

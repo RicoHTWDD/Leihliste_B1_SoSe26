@@ -1,0 +1,127 @@
+# ============================================================
+# Leihliste - Docker Compose für den Serverbetrieb (#227)
+# ============================================================
+
+services:
+
+  # ----------------------------------------------------------
+  # MariaDB - Persistente Speicherung der Anwendungsdaten
+  # ----------------------------------------------------------
+
+  datenbank:
+    image: mariadb:11
+    restart: unless-stopped
+
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:?DB_NAME fehlt}
+      MARIADB_USER: ${DB_USER:?DB_USER fehlt}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD fehlt}
+
+    volumes:
+      - db_daten:/var/lib/mysql
+
+    networks:
+      - dbnetz
+
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+
+  # ----------------------------------------------------------
+  # Django - Backend und REST-API mit Gunicorn
+  # ----------------------------------------------------------
+
+  backend:
+    build: ./src/backend/datenbank
+    restart: unless-stopped
+
+    depends_on:
+      datenbank:
+        condition: service_healthy
+
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings_server
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY fehlt}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?DJANGO_ALLOWED_HOSTS fehlt}
+
+      DB_NAME: ${DB_NAME:?DB_NAME fehlt}
+      DB_USER: ${DB_USER:?DB_USER fehlt}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD fehlt}
+      DB_HOST: datenbank
+      DB_PORT: "3306"
+
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py migrate --noinput
+        python manage.py collectstatic --noinput
+        exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2
+
+    volumes:
+      - media_daten:/app/media
+      - static_daten:/app/staticfiles
+
+    networks:
+      - dbnetz
+      - webnetz
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+
+  # ----------------------------------------------------------
+  # React und nginx - Frontend und Reverse Proxy
+  # ----------------------------------------------------------
+
+  frontend:
+    build:
+      context: ./src/frontend
+      args:
+        VITE_MODE: ${VITE_MODE:-production}
+
+    restart: unless-stopped
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8182}:80"
+
+    volumes:
+      - media_daten:/app/media:ro
+      - static_daten:/app/staticfiles:ro
+
+    networks:
+      - webnetz
+
+
+# ============================================================
+# Docker-Netzwerke
+# ============================================================
+
+networks:
+  dbnetz:
+    internal: true
+
+  webnetz:
+
+
+# ============================================================
+# Persistente Datenspeicherung
+# ============================================================
+
+volumes:
+  db_daten:
+  media_daten:
+  static_daten:

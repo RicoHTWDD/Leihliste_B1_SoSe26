@@ -1,0 +1,37 @@
+# Python-Cache
+__pycache__/
+**/__pycache__/
+*.pyc
+**/*.pyc
+*.pyo
+**/*.pyo
+
+# Virtuelle Python-Umgebungen
+.venv/
+venv/
+env/
+
+# Lokale Konfiguration und Zugangsdaten
+.env
+.env.*
+*.env
+
+# Testergebnisse und Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Lokale Datenbanken
+*.sqlite3
+
+# Hochgeladene Medien und generierte statische Dateien
+media/
+staticfiles/
+
+# Protokolldateien
+*.log
+
+# Entwicklungsumgebung
+.vscode/
+.idea/
+.git/

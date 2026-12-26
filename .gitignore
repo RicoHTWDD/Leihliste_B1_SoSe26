@@ -5,6 +5,14 @@
 *~
 .env
 
+# Lokale und serverspezifische Umgebungsvariablen
+.env.*
+*.env
+
+# Konfigurationsvorlagen dürfen versioniert werden
+!.env.example
+!.env.server.example
+
 # Python
 __pycache__/
 *.py[cod]

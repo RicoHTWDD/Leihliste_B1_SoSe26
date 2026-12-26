@@ -1,0 +1,23 @@
+# Lokal installierte Abhängigkeiten
+node_modules/
+
+# Lokale Build-Ergebnisse
+dist/
+build/
+
+# Lokale Konfiguration und Zugangsdaten
+.env
+.env.*
+*.env
+
+# Testergebnisse und Coverage
+coverage/
+
+# Temporäre Dateien und Logs
+*.log
+.vite/
+
+# Entwicklungsumgebung
+.vscode/
+.idea/
+.git/

@@ -18,7 +18,9 @@ export default function InventarStart() {
     const controller = new AbortController()
     const optionen = { signal: controller.signal }
     async function laden() {
-      let erlaubt = env.DEV && env.VITE_INVENTAR_DEMO === 'true'
+      let erlaubt =
+        (env.DEV && env.VITE_INVENTAR_DEMO === 'true') ||
+        env.MODE === 'demo'
       if (rechteUrl) {
         const rechte = await apiRequest(rechteUrl, optionen)
         erlaubt = rechte?.canManageInventory === true

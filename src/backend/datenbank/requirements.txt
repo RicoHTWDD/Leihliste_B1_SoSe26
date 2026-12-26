@@ -8,3 +8,4 @@ Pillow>=10.0 # Bilder verarbeiten – nötig für das Bild am Exemplar (#33)
 pytest>=8.0 # Testframework laut ADR-006: findet test_*.py und führt die Tests aus
 pytest-django>=4.9 # verbindet pytest mit Django (Einstellungen, Testdatenbank, django_db)
 pytest-cov>=5.0 # misst Anweisungs- und Zweigüberdeckung beim Testlauf
+gunicorn>=25.0 # WSGI-Anwendungsserver für den Serverbetrieb (#227)

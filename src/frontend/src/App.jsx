@@ -14,7 +14,9 @@ const ExemplarFormular = lazy(() => import('./pages/ExemplarFormular.jsx'))
 const GegenstandstypFormular = lazy(() => import('./pages/GegenstandstypFormular.jsx'))
 const RegistrierungsSeite = lazy(() => import('./pages/RegistrierungsSeite.jsx'))
 
-const demoFreigabe = import.meta.env.DEV && import.meta.env.VITE_INVENTAR_DEMO === 'true'
+const demoFreigabe =
+  (import.meta.env.DEV && import.meta.env.VITE_INVENTAR_DEMO === 'true') ||
+  import.meta.env.MODE === 'demo'
 const inventarliste = { page: 'items' }
 const keineZusatzfunktionen = {}
 

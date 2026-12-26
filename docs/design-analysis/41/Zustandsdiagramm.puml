@@ -9,5 +9,5 @@ Storniert --> [*]
 
 note right of Aktiv : Bereich "Aktuelle Ausleihen"\n(auch Ueberfaellig)
 note right of Zurueckgegeben : Bereich "Vergangene Ausleihen"
-note right of Storniert : offen: welcher Bereich?
+note right of Storniert : Bereich "Vergangene Ausleihen"\n(ohne Rückgabedatum, steht am Ende)
 @enduml

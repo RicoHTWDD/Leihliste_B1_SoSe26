@@ -1,50 +1,17 @@
-@startuml Sequenzdiagramm
-title Ablauf #41: Nina öffnet ihre Ausleihhistorie
+@startuml
+actor Nina
+participant Frontend
+participant Backend
+database DB
 
-skinparam shadowing false
-skinparam noteBackgroundColor #FFFDE7
-skinparam noteBorderColor #9E9D24
-
-actor "Nina Nutzerin" as Nina
-participant "Frontend\n(Ausleihhistorie-Seite)" as UI
-participant "AusleihhistorieView" as View
-participant "Anmeldung\n(Session)" as Auth
-participant "AusleihhistorieService" as Service
-database "Datenbank" as DB
-
-Nina -> UI : Ausleihhistorie öffnen
-UI -> View : GET /api/lending/ausleihen/historie/\n(Session-Cookie)
-
-View -> Auth : angemeldeten Nutzer ermitteln
-alt nicht angemeldet / Sitzung abgelaufen
-  Auth --> View : kein Nutzer
-  View --> UI : 401 Unauthorized
-  UI --> Nina : Weiterleitung zur Login-Seite
+Nina -> Frontend : Ausleihhistorie öffnen
+Frontend -> Backend : GET Historie
+alt nicht angemeldet
+  Backend --> Frontend : 401
 else angemeldet
-  Auth --> View : nutzer
-  View -> Service : aktuelle(nutzer)
-  Service -> DB : Ausleihen WHERE nutzer = :nutzer\nAND tatsaechliches_rueckgabedatum IS NULL\nORDER BY faelligkeitsdatum ASC
-  DB --> Service : aktuelle Ausleihen
-  View -> Service : vergangene(nutzer)
-  Service -> DB : Ausleihen WHERE nutzer = :nutzer\nAND tatsaechliches_rueckgabedatum IS NOT NULL\nORDER BY tatsaechliches_rueckgabedatum DESC
-  DB --> Service : vergangene Ausleihen\n(mit Zustandsprotokollen, falls vorhanden)
-  View --> UI : 200 { aktuelle: [...], vergangene: [...] }
-
-  alt Liste "aktuelle" leer
-    UI --> Nina : Bereich „Aktuelle Ausleihen“ mit Hinweis (AK 9)
-  else Liste "aktuelle" gefüllt
-    UI --> Nina : Bereich „Aktuelle Ausleihen“ mit Ausleihen
-  end
-  alt Liste "vergangene" leer
-    UI --> Nina : Bereich „Vergangene Ausleihen“ mit Hinweis (AK 10)
-  else Liste "vergangene" gefüllt
-    UI --> Nina : Bereich „Vergangene Ausleihen“ mit Ausleihen\n(zusätzlich Rückgabedatum und Zustand vorher/nachher, soweit vorhanden)
-  end
+  Backend -> DB : eigene Ausleihen laden
+  DB --> Backend : Ausleihen
+  Backend --> Frontend : aktuelle (ohne Rückgabedatum, nach Enddatum aufsteigend)\nvergangene (mit Rückgabedatum nach Rückgabedatum absteigend,\nstornierte am Ende)
+  Frontend --> Nina : zwei Bereiche (leer = Hinweis)
 end
-
-note over View, Service
-  Annahmen: Endpunktname und eine gemeinsame Antwort mit beiden Listen
-  sind Entwurf (im Code noch nicht vorhanden). Die Anmeldung wird in #16 umgesetzt.
-end note
-
 @enduml

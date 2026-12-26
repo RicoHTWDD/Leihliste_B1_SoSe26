@@ -28,11 +28,13 @@ MELDUNG_EMAIL_VERGEBEN = "Diese E-Mail-Adresse ist bereits registriert."
 
 
 class RegelVerstoss(Exception):
-    """Fachlicher Fehler mit Meldungen je Feld, z. B. {"email": "…"}."""
+    """Fachlicher Fehler mit Feldfehlern oder einem Fehlercode."""
 
-    def __init__(self, feldfehler):
-        super().__init__(feldfehler)
-        self.feldfehler = feldfehler
+    def __init__(self, feldfehler=None, code=None, meldung=None):
+        self.feldfehler = feldfehler or {}
+        self.code = code
+        self.meldung = meldung
+        super().__init__(meldung or feldfehler)
 
 
 def email_normalisieren(email):
@@ -90,3 +92,33 @@ def pruefe_email_frei(vergeben):
     """vergeben: Antwort des Service, ob es die E-Mail schon gibt (True/False)."""
     if vergeben:
         raise RegelVerstoss({"email": MELDUNG_EMAIL_VERGEBEN})
+
+
+# Regeln der Anmeldung (#16)
+AKTIV = "aktiv"
+
+ANMELDUNG_FEHLGESCHLAGEN = "ANMELDUNG_FEHLGESCHLAGEN"
+NICHT_ANGEMELDET = "NICHT_ANGEMELDET"
+
+MELDUNG_ANMELDUNG = (
+    "Anmeldung fehlgeschlagen. Bitte E-Mail-Adresse und Passwort prüfen."
+)
+MELDUNG_NICHT_ANGEMELDET = "Bitte melde dich an."
+
+
+def pruefe_anmeldung(kontostatus, passwort_stimmt):
+    """Nur aktive Konten mit korrektem Passwort dürfen sich anmelden."""
+    if kontostatus != AKTIV or not passwort_stimmt:
+        raise RegelVerstoss(
+            code=ANMELDUNG_FEHLGESCHLAGEN,
+            meldung=MELDUNG_ANMELDUNG
+        )
+
+
+def pruefe_sitzung(kontostatus):
+    """Eine Sitzung gilt nur, solange das Konto aktiv ist."""
+    if kontostatus != AKTIV:
+        raise RegelVerstoss(
+            code=NICHT_ANGEMELDET,
+            meldung=MELDUNG_NICHT_ANGEMELDET
+        )

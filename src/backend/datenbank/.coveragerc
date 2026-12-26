@@ -1,0 +1,6 @@
+# Überdeckungsmessung (pytest-cov / coverage.py): Zweigüberdeckung, ohne Tests und Migrationen
+[run]
+branch = True
+omit =
+    */migrations/*
+    */tests/*

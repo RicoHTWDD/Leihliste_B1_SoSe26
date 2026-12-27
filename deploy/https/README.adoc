@@ -66,12 +66,59 @@ bash deploy/https/pruefen.sh
 demo_compose exec -T backend python manage.py check --deploy
 ----
 
-Standardmäßig nutzen Demo und Prüfskript die lokale Adresse `127.0.0.1:443`.
-Für den Zugriff von anderen Geräten die freigegebene IP-Adresse des Servers in `demo.env` als `HTTPS_BIND_IP` eintragen und `demo_compose up -d --wait` ausführen.
+== Dauerhafter Zugang über die Serveradresse
 
-Die Demo im Browser über `https://iseproject11.informatik.htw-dresden.de` aufrufen.
-nginx akzeptiert Formulare nur von dieser Adresse.
-Bei einem selbst signierten Zertifikat vor der ersten Anmeldung den Fingerabdruck über einen vertrauenswürdigen Kanal abgleichen.
+Docker stellt nginx auf der VM unter `127.0.0.1:443` bereit.
+`HTTPS_BIND_IP` in `demo.env` weglassen oder auf `127.0.0.1` belassen.
+Der Dienst link:leihliste-https.service[leihliste-https.service] belegt die Serveradresse `141.56.137.87:443`.
+Eine direkte Docker-Bindung an diese Adresse würde mit dem Dienst kollidieren.
+
+`socat` leitet Verbindungen aus dem IPv4-Bereich `141.56.0.0/16` an nginx weiter.
+Der Bereich umfasst auch andere Geräte im HTW-Netz. nginx prüft deshalb zusätzlich das Teampasswort.
+Die TLS-Verbindung endet bei nginx. Datenbank und Backend haben keine eigenen veröffentlichten Ports.
+
+=== Erstinstallation auf der VM
+
+Voraussetzung ist eine funktionierende lokale HTTPS-Demo.
+Vor der Installation prüfen, ob die IP-Adresse der VM und der erlaubte Bereich zum Einsatzort passen.
+Auf einer bereits eingerichteten VM zeigt der folgende Vergleich mögliche Abweichungen.
+Bei identischen Dateien bleibt die Ausgabe leer und die Installation kann entfallen.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+diff -u /etc/systemd/system/leihliste-https.service deploy/https/leihliste-https.service
+----
+
+Für die Erstinstallation zunächst `socat` installieren und die Dienstdatei prüfen.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+sudo apt install --no-install-recommends socat
+sudo systemd-analyze verify ./deploy/https/leihliste-https.service
+----
+
+Nach erfolgreicher Prüfung die Dienstdatei installieren und den Autostart aktivieren.
+
+[source,bash]
+----
+sudo install -o root -g root -m 0644 deploy/https/leihliste-https.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now leihliste-https.service
+sudo systemctl status leihliste-https.service --no-pager
+sudo ss -ltnp 'sport = :443'
+----
+
+Bei späteren Änderungen die geprüfte Datei erneut installieren, `daemon-reload` ausführen und den laufenden Dienst mit `sudo systemctl restart leihliste-https.service` neu starten.
+Dabei werden bestehende Verbindungen kurz unterbrochen.
+
+=== Zugriff prüfen
+
+`bash deploy/https/pruefen.sh` prüft nginx und die API direkt auf der VM.
+Die Weiterleitung separat von einem zweiten Gerät aus dem zugelassenen Netz über die link:../README.adoc[Anleitung für den Teamzugang] prüfen.
+Die Adresse https://iseproject11.informatik.htw-dresden.de/ auch zum Speichern von Formularen verwenden.
+nginx prüft bei Schreibzugriffen die Herkunft der Anfrage.
 
 == Wartung
 
@@ -94,12 +141,17 @@ Der zweite Befehl erstellt den Frontend-Container neu. So lädt nginx auch ein a
 Die link:../backup/README.adoc[automatische Sicherung] enthält weder die Zertifikatsdateien noch `demo.htpasswd`.
 Diese Dateien separat geschützt aufbewahren.
 
-== Bei Problemen zu HTTP zurückkehren
+== Lokaler HTTP-Zugang zur Fehlersuche
 
-Die ursprüngliche Serverkonfiguration stellt den lokalen HTTP-Zugang ohne Teamabfrage wieder her.
+Dieser Schritt unterbricht den Teamzugriff. Die ursprüngliche Serverkonfiguration stellt HTTP ohne Teamabfrage nur auf der VM bereit.
+Vorher die Weiterleitung abschalten.
 
 [source,bash]
 ----
+sudo systemctl disable --now leihliste-https.service
 sudo docker compose --env-file /srv/leihliste/config/demo.env \
   -f docker-compose.server.yml up -d --build --wait
 ----
+
+Für die Rückkehr zu HTTPS beide Compose-Dateien wie im Abschnitt „Demo auf HTTPS umstellen“ laden.
+Nach erfolgreicher lokaler Prüfung den Dienst mit `sudo systemctl enable --now leihliste-https.service` wieder aktivieren.

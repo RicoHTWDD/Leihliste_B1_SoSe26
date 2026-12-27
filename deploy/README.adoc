@@ -1,0 +1,103 @@
+= Leihliste auf dem Projektserver
+
+== Zugang zur gemeinsamen Demo
+
+. Auf dem Campus das HTW-Netz verwenden oder von außerhalb eine Verbindung über das HTW-VPN herstellen.
+. https://iseproject11.informatik.htw-dresden.de/[Leihliste öffnen]. Die Adresse beginnt mit `https://`.
+. Die Demo verwendet ein selbst signiertes Zertifikat. Bei einer Warnung den SHA-256-Fingerabdruck mit der Angabe der Projektverantwortlichen über einen vertrauenswürdigen Kanal vergleichen. Bei Abweichungen oder abgelaufenem Zertifikat die Anmeldung abbrechen.
+. Im Anmeldefenster des Browsers `team` und das intern weitergegebene Teampasswort eingeben.
+
+Für den Zugriff genügt ein Browser. Die Anmeldung am Webserver ist unabhängig von den Benutzerkonten der Anwendung.
+Alle Teammitglieder sehen denselben Datenbestand. Änderungen sind auch für andere sichtbar.
+Nur erfundene Daten und geeignete Testbilder verwenden.
+
+== Aufbau
+
+Der Webserver nginx liefert das React-Frontend aus und leitet Anfragen unter `/api/` an Django weiter.
+Gunicorn führt die Django-Anwendung aus. Sie greift intern auf MariaDB zu.
+Die lokale Entwicklungsumgebung auf den Rechnern des Teams hat eine eigene Datenbank.
+
+[cols="1,3",options="header"]
+|===
+|Speicherort |Inhalt
+|`/srv/leihliste/app` |Git-Arbeitsverzeichnis der VM
+|`/srv/leihliste/config` |Servereinstellungen, Passwortdatei und TLS-Dateien
+|`/srv/leihliste/backups` |Manuelle und automatische Sicherungen
+|`db_daten` |Docker-Volume für die Datenbank
+|`media_daten` |Docker-Volume für hochgeladene Bilder
+|`static_daten` |Docker-Volume für statische Django-Dateien
+|===
+
+== Betrieb auf der VM
+
+Die folgenden Befehle gelten für die eingerichtete Ubuntu-VM.
+Die Funktion `demo_compose` in jeder neuen SSH-Sitzung einmal definieren.
+Sie lädt beide Compose-Dateien in der vorgesehenen Reihenfolge.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+demo_compose() {
+  sudo docker compose --env-file /srv/leihliste/config/demo.env \
+    -f docker-compose.server.yml -f docker-compose.https.yml "$@"
+}
+demo_compose config --quiet
+demo_compose ps -a
+----
+
+Die Vorlage link:../.env.server.example[.env.server.example] beschreibt die Einstellungen.
+Der Projektname `leihliste-demo` bestimmt die Namen der Container und Volumes.
+`VITE_MODE=demo` aktiviert die Demofunktionen beim Bau des Frontends.
+Die Zugangsdaten bleiben außerhalb des Repositorys. Die bestehende `demo.env` bei Updates beibehalten.
+
+Bei der ersten Einrichtung einer leeren Demo legt `demo_compose exec backend python manage.py seed_data` die Beispieldaten an.
+Ein erneuter Aufruf kann bestehende Beispieldaten aktualisieren. Beim Neustart ist dieser Schritt überflüssig.
+
+=== Neue Version einspielen
+
+Vor Änderungen den ausgecheckten Branch und den Arbeitsstand prüfen.
+Bei lokalen Änderungen oder einem unerwarteten Branch zuerst den Stand klären.
+Die folgenden Schritte setzen den gewünschten Branch mit eingerichtetem Remote-Branch voraus.
+
+[source,bash]
+----
+git status --short --branch
+sudo systemctl start leihliste-backup.service
+sudo systemctl show leihliste-backup.service -p Result -p ExecMainStatus
+----
+
+Erst nach erfolgreicher Sicherung mit `Result=success` und `ExecMainStatus=0` fortfahren.
+
+[source,bash]
+----
+git pull --ff-only &&
+demo_compose config --quiet &&
+demo_compose up -d --build --wait &&
+demo_compose ps
+----
+
+Beim Backend-Start laufen die Datenbankmigrationen und das Sammeln der statischen Dateien automatisch.
+Änderungen an installierten systemd-Diensten oder am Sicherungsskript müssen separat übernommen werden.
+Bei reinen Dokumentationsänderungen genügt `git pull --ff-only`.
+
+=== Nach einem Neustart
+
+Docker startet die zuvor laufenden Container automatisch. Die Startseite kann schon sichtbar sein, während das Backend noch startet.
+Falls das Inventar zunächst fehlt, einige Sekunden warten und die Seite neu laden.
+Bei anhaltenden Fehlern die Dienste und Protokolle prüfen.
+
+[source,bash]
+----
+sudo systemctl is-active docker leihliste-https.service leihliste-backup.timer
+demo_compose ps -a
+demo_compose logs --tail 50 backend frontend
+sudo systemctl list-timers --all leihliste-backup.timer --no-pager
+----
+
+Backend und Datenbank sollten nach dem Start `healthy` melden.
+Ein aktiver Timer zeigt den nächsten Termin. Das Ergebnis des letzten Sicherungslaufs steht im Journal des Backup-Dienstes.
+
+* link:https/README.adoc[HTTPS, Teamzugang und Portweiterleitung einrichten]
+* link:backup/README.adoc[Datensicherung und Wiederherstellung prüfen]
+
+Die täglichen Sicherungen verbleiben auf der VM. Ein Ausfall des gesamten Datenträgers kann auch die Sicherungen betreffen.

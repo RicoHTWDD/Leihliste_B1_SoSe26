@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="784" viewBox="0 0 1240 784" role="img" aria-labelledby="title description"><title id="title">Was sichert die Leihliste jeden Tag?</title><desc id="description">Das Backup erfasst den Datenbankexport, die Medien, die Serverkonfiguration und die Git-Commit-ID. Die Sicherung bleibt sieben Tage auf derselben VM. TLS-Dateien und Teamzugang sind separat zu sichern.</desc>
+<rect x="0" y="0" width="1240" height="784" rx="0" fill="#f6f9fb" stroke="none" stroke-width="2"/>
+<text x="36" y="41" font-family="Inter,Arial,sans-serif" font-size="18" fill="#006d65" text-anchor="start" font-weight="700" letter-spacing="1.5">LEIHLISTE    /    SERVERBETRIEB</text>
+<text x="1200" y="41" font-family="DejaVu Sans Mono,monospace" font-size="19" fill="#456075" text-anchor="end" font-weight="600" letter-spacing="0">02   /   02</text>
+<text x="34" y="98" font-family="Inter,Arial,sans-serif" font-size="41" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">Was sichert die Leihliste jeden Tag?</text>
+<rect x="34" y="138" width="360" height="158" rx="16" fill="#fff" stroke="#c6d6df" stroke-width="2"/>
+<g transform="translate(56 159) scale(0.88)" fill="none" stroke="#2057a2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><ellipse cx="20" cy="8" rx="16" ry="6"/><path d="M4 8v24a16 6 0 0 0 32 0V8M4 20a16 6 0 0 0 32 0"/></g>
+<text x="106" y="187" font-family="Inter,Arial,sans-serif" font-size="27" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">Datenbank</text>
+<text x="56" y="232" font-family="DejaVu Sans Mono,monospace" font-size="21" fill="#2057a2" text-anchor="start" font-weight="600" letter-spacing="0">db_daten</text>
+<text x="56" y="271" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">MariaDB exportiert Tabellen.</text>
+<path d="M214 306L214 351" fill="none" stroke="#2057a2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M223 340L214 351L205 340" fill="none" stroke="#2057a2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="440" y="138" width="360" height="158" rx="16" fill="#fff" stroke="#c6d6df" stroke-width="2"/>
+<g transform="translate(462 159) scale(0.88)" fill="none" stroke="#2057a2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><rect x="3" y="4" width="34" height="32" rx="4"/><circle cx="13" cy="14" r="4"/><path d="m3 32 10-10 5 5 9-12 10 13"/></g>
+<text x="512" y="187" font-family="Inter,Arial,sans-serif" font-size="27" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">Bilder</text>
+<text x="462" y="232" font-family="DejaVu Sans Mono,monospace" font-size="21" fill="#2057a2" text-anchor="start" font-weight="600" letter-spacing="0">media_daten</text>
+<text x="462" y="271" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Dateien aus /app/media</text>
+<path d="M620 306L620 351" fill="none" stroke="#2057a2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M629 340L620 351L611 340" fill="none" stroke="#2057a2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="846" y="138" width="360" height="158" rx="16" fill="#fff" stroke="#c6d6df" stroke-width="2"/>
+<g transform="translate(868 159) scale(0.88)" fill="none" stroke="#2057a2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><path d="M6 3h18l10 10v24H6ZM24 3v10h10M13 21h14M13 28h10"/></g>
+<text x="918" y="187" font-family="Inter,Arial,sans-serif" font-size="27" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">Serverstand</text>
+<text x="868" y="232" font-family="DejaVu Sans Mono,monospace" font-size="21" fill="#2057a2" text-anchor="start" font-weight="600" letter-spacing="0">demo.env + Git-ID</text>
+<text x="868" y="271" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Konfiguration und Git-Stand</text>
+<path d="M1026 306L1026 351" fill="none" stroke="#2057a2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1035 340L1026 351L1017 340" fill="none" stroke="#2057a2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="34" y="362" width="1172" height="95" rx="16" fill="#102e42" stroke="none" stroke-width="2"/>
+<g transform="translate(60 389) scale(1)" fill="none" stroke="#77e8cf" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><circle cx="20" cy="20" r="17"/><path d="M20 9v12l8 5"/></g>
+<text x="125" y="402" font-family="Inter,Arial,sans-serif" font-size="28" fill="#fff" text-anchor="start" font-weight="700" letter-spacing="0">03:15 Uhr</text>
+<text x="125" y="433" font-family="Inter,Arial,sans-serif" font-size="19" fill="#c7ddea" text-anchor="start" font-weight="400" letter-spacing="0">Europe/Berlin</text>
+<path d="M332 379v60" fill="none" stroke="#507487" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="369" y="403" font-family="DejaVu Sans Mono,monospace" font-size="24" fill="#96edd8" text-anchor="start" font-weight="600" letter-spacing="0">leihliste-backup.service</text>
+<text x="369" y="435" font-family="Inter,Arial,sans-serif" font-size="22" fill="#fff" text-anchor="start" font-weight="400" letter-spacing="0">Das Skript prüft Archive und Prüfsummen vor der Freigabe.</text>
+<path d="M620 469L620 506" fill="none" stroke="#006d65" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M629 495L620 506L611 495" fill="none" stroke="#006d65" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="34" y="517" width="1172" height="131" rx="16" fill="#e1f4ef" stroke="#9acfbe" stroke-width="2"/>
+<g transform="translate(59 540) scale(0.88)" fill="none" stroke="#006d65" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><path d="M2 5h36v9H2ZM5 14v21h30V14M15 22h10"/></g>
+<text x="111" y="568" font-family="DejaVu Sans Mono,monospace" font-size="24" fill="#006d65" text-anchor="start" font-weight="600" letter-spacing="0">/srv/leihliste/backups/automatisch/</text>
+<text x="1178" y="566" font-family="Inter,Arial,sans-serif" font-size="23" fill="#006d65" text-anchor="end" font-weight="700" letter-spacing="0">7 Tage auf der VM</text>
+<text x="61" y="615" font-family="DejaVu Sans Mono,monospace" font-size="21" fill="#102e42" text-anchor="start" font-weight="500" letter-spacing="0">datenbank.sql.gz   ·   medien.tar.gz   ·   demo.env   ·   commit.txt   ·   SHA256SUMS</text>
+<text x="36" y="700" font-family="Inter,Arial,sans-serif" font-size="18" fill="#8b4b12" text-anchor="start" font-weight="700" letter-spacing="1.5">SEPARAT SCHÜTZEN</text>
+<text x="36" y="738" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Zertifikat, privater Schlüssel und Passwortdatei</text>
+<path d="M624 679v65" fill="none" stroke="#c6d6df" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="659" y="700" font-family="Inter,Arial,sans-serif" font-size="18" fill="#006d65" text-anchor="start" font-weight="700" letter-spacing="1.5">NEU ERZEUGBAR</text>
+<text x="659" y="738" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">collectstatic befüllt das Volume static_daten.</text>
+</svg>

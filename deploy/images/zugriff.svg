@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="760" viewBox="0 0 1240 760" role="img" aria-labelledby="title description"><title id="title">Wie gelangt das Inventar in den Browser?</title><desc id="description">Die Anfrage erreicht nginx über socat. nginx prüft das Teampasswort. Django fragt über das interne Netz die MariaDB ab. nginx liefert Bilder direkt aus.</desc>
+<rect x="0" y="0" width="1240" height="760" rx="0" fill="#f6f9fb" stroke="none" stroke-width="2"/>
+<text x="36" y="41" font-family="Inter,Arial,sans-serif" font-size="18" fill="#006d65" text-anchor="start" font-weight="700" letter-spacing="1.5">LEIHLISTE    /    SERVERBETRIEB</text>
+<text x="1200" y="41" font-family="DejaVu Sans Mono,monospace" font-size="19" fill="#456075" text-anchor="end" font-weight="600" letter-spacing="0">01   /   02</text>
+<text x="34" y="98" font-family="Inter,Arial,sans-serif" font-size="41" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">Wie gelangt das Inventar in den Browser?</text>
+<rect x="378" y="128" width="830" height="574" rx="23" fill="#e6eef4" stroke="none" stroke-width="2"/>
+<text x="404" y="165" font-family="Inter,Arial,sans-serif" font-size="18" fill="#456075" text-anchor="start" font-weight="700" letter-spacing="1.5">UBUNTU-VM    /    ISEPROJECT11</text>
+<text x="36" y="165" font-family="Inter,Arial,sans-serif" font-size="18" fill="#456075" text-anchor="start" font-weight="700" letter-spacing="1.5">TEAM</text>
+<rect x="34" y="191" width="280" height="167" rx="16" fill="#fff" stroke="#c6d6df" stroke-width="2"/>
+<g transform="translate(56 212) scale(0.88)" fill="none" stroke="#2057a2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><rect x="2" y="4" width="36" height="31" rx="4"/><path d="M2 13h36M9 8.5h.3M15 8.5h.3M12 23h16M20 17v12"/></g>
+<text x="106" y="240" font-family="Inter,Arial,sans-serif" font-size="27" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">Browser</text>
+<text x="56" y="285" font-family="Inter,Arial,sans-serif" font-size="21" fill="#2057a2" text-anchor="start" font-weight="500" letter-spacing="0">HTW-Netz oder VPN</text>
+<text x="56" y="324" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">React zeigt die Liste.</text>
+<rect x="404" y="191" width="326" height="167" rx="16" fill="#fff" stroke="#c6d6df" stroke-width="2"/>
+<g transform="translate(426 212) scale(0.88)" fill="none" stroke="#006d65" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><path d="M3 11h30l-7-7m7 7-7 7M37 29H7l7-7m-7 7 7 7"/></g>
+<text x="476" y="240" font-family="Inter,Arial,sans-serif" font-size="27" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">socat</text>
+<text x="426" y="285" font-family="DejaVu Sans Mono,monospace" font-size="21" fill="#006d65" text-anchor="start" font-weight="600" letter-spacing="0">141.56.137.87:443</text>
+<text x="426" y="324" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Filtert die Quelladresse.</text>
+<rect x="845" y="191" width="338" height="167" rx="16" fill="#fff" stroke="#c6d6df" stroke-width="2"/>
+<g transform="translate(867 212) scale(0.88)" fill="none" stroke="#006d65" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><rect x="6" y="16" width="28" height="21" rx="3"/><path d="M12 16V10a8 8 0 0 1 16 0v6M20 24v6"/></g>
+<text x="917" y="240" font-family="Inter,Arial,sans-serif" font-size="27" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">nginx</text>
+<text x="867" y="285" font-family="DejaVu Sans Mono,monospace" font-size="21" fill="#006d65" text-anchor="start" font-weight="600" letter-spacing="0">127.0.0.1:443</text>
+<text x="867" y="324" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Prüft das Teampasswort.</text>
+<path d="M324 278L393 278" fill="none" stroke="#2057a2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M382 287L393 278L382 269" fill="none" stroke="#2057a2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="359" y="257" font-family="Inter,Arial,sans-serif" font-size="17" fill="#2057a2" text-anchor="middle" font-weight="700" letter-spacing="0">HTTPS</text>
+<path d="M741 278L833 278" fill="none" stroke="#006d65" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M822 287L833 278L822 269" fill="none" stroke="#006d65" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="787" y="257" font-family="Inter,Arial,sans-serif" font-size="18" fill="#006d65" text-anchor="middle" font-weight="700" letter-spacing="0">TLS</text>
+<path d="M1015 367L1015 489" fill="none" stroke="#006d65" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1024 478L1015 489L1006 478" fill="none" stroke="#006d65" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="991" y="417" font-family="DejaVu Sans Mono,monospace" font-size="21" fill="#006d65" text-anchor="end" font-weight="600" letter-spacing="0">/api/</text>
+<text x="990" y="449" font-family="Inter,Arial,sans-serif" font-size="20" fill="#456075" text-anchor="end" font-weight="500" letter-spacing="0">webnetz</text>
+<rect x="845" y="500" width="338" height="167" rx="16" fill="#fff" stroke="#c6d6df" stroke-width="2"/>
+<g transform="translate(867 521) scale(0.88)" fill="none" stroke="#006d65" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><path d="M12 10 2 20l10 10M28 10l10 10-10 10M24 4l-8 32"/></g>
+<text x="917" y="549" font-family="Inter,Arial,sans-serif" font-size="27" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">Django</text>
+<text x="867" y="594" font-family="DejaVu Sans Mono,monospace" font-size="21" fill="#006d65" text-anchor="start" font-weight="600" letter-spacing="0">backend:8000</text>
+<text x="867" y="633" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Gunicorn startet die API.</text>
+<rect x="404" y="500" width="326" height="167" rx="16" fill="#fff" stroke="#c6d6df" stroke-width="2"/>
+<g transform="translate(426 521) scale(0.88)" fill="none" stroke="#006d65" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"><ellipse cx="20" cy="8" rx="16" ry="6"/><path d="M4 8v24a16 6 0 0 0 32 0V8M4 20a16 6 0 0 0 32 0"/></g>
+<text x="476" y="549" font-family="Inter,Arial,sans-serif" font-size="27" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">MariaDB</text>
+<text x="426" y="594" font-family="DejaVu Sans Mono,monospace" font-size="21" fill="#006d65" text-anchor="start" font-weight="600" letter-spacing="0">datenbank:3306</text>
+<text x="426" y="633" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Speichert das Inventar.</text>
+<path d="M834 581L742 581" fill="none" stroke="#006d65" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M753 572L742 581L753 590" fill="none" stroke="#006d65" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="787" y="559" font-family="Inter,Arial,sans-serif" font-size="18" fill="#006d65" text-anchor="middle" font-weight="700" letter-spacing="0">SQL</text>
+<text x="787" y="613" font-family="Inter,Arial,sans-serif" font-size="19" fill="#456075" text-anchor="middle" font-weight="500" letter-spacing="0">dbnetz</text>
+<rect x="404" y="386" width="360" height="87" rx="12" fill="#d4e4ee" stroke="none" stroke-width="2"/>
+<text x="423" y="420" font-family="Inter,Arial,sans-serif" font-size="22" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">Nur intern erreichbar</text>
+<text x="423" y="452" font-family="Inter,Arial,sans-serif" font-size="20" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">API-Port 8000 und DB-Port 3306</text>
+<text x="36" y="432" font-family="Inter,Arial,sans-serif" font-size="18" fill="#2057a2" text-anchor="start" font-weight="700" letter-spacing="1.5">DIREKT VON NGINX</text>
+<text x="36" y="473" font-family="DejaVu Sans Mono,monospace" font-size="22" fill="#2057a2" text-anchor="start" font-weight="600" letter-spacing="0">/</text>
+<text x="36" y="502" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">React-Dateien</text>
+<text x="36" y="549" font-family="DejaVu Sans Mono,monospace" font-size="22" fill="#2057a2" text-anchor="start" font-weight="600" letter-spacing="0">/media/</text>
+<text x="36" y="578" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Bilder der Exemplare</text>
+<text x="36" y="625" font-family="DejaVu Sans Mono,monospace" font-size="22" fill="#2057a2" text-anchor="start" font-weight="600" letter-spacing="0">/static/</text>
+<text x="36" y="654" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Django-Dateien</text>
+<text x="36" y="736" font-family="Inter,Arial,sans-serif" font-size="20" fill="#102e42" text-anchor="start" font-weight="700" letter-spacing="0">Beispiel</text>
+<text x="145" y="736" font-family="DejaVu Sans Mono,monospace" font-size="20" fill="#006d65" text-anchor="start" font-weight="600" letter-spacing="0">GET /api/inventory/typen/</text>
+<text x="493" y="736" font-family="Inter,Arial,sans-serif" font-size="21" fill="#28495e" text-anchor="start" font-weight="400" letter-spacing="0">Die Antwort kommt als JSON über denselben Weg zurück.</text>
+</svg>

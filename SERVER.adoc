@@ -1,0 +1,665 @@
+= Leihliste auf dem HTW-Server
+:lang: de
+:toc-title: Inhalt
+:tip-caption: Tipp
+:note-caption: Hinweis
+:important-caption: Wichtig
+:warning-caption: Achtung
+:figure-caption: Abbildung
+:sectanchors:
+
+Die https://iseproject11.informatik.htw-dresden.de/[gemeinsame Demo] läuft auf einer virtuellen Maschine (VM) der HTW Dresden.
+Für die Nutzung genügt ein Browser. Für die Verwaltung braucht man zusätzlich einen SSH-Zugang zur VM.
+
+== Inhaltsverzeichnis
+
+[cols="1,3",options="header"]
+|===
+|Bereich |Direkt zum Abschnitt
+|Allgemeines |<<zugang,1. Demo öffnen>> · <<aufbau,2. Aufbau und Datenfluss>> · <<dateien,3. Speicherorte>>
+|Betrieb |<<ssh,4. SSH und Compose>> · <<befehle,5. Befehlsliste>> · <<update,6. Neue Version ausrollen>>
+|Datensicherung |<<backup,7. Sicherungen>> · <<probe,8. Wiederherstellung testen>>
+|Extras |<<fehler,9. Störungen>> · <<passwort,10. Teampasswort>> · <<zertifikat,11. Zertifikat>> · <<dienste,12. Systemdienste>> · <<erststart,13. Neue Demo>>
+|===
+
+*Vor einer Präsentation* die Demo im Browser öffnen und das Inventar aufrufen.
+Falls etwas fehlt, helfen die <<fehler,Fehlerbilder>>. Für eine reine Zustandsprüfung sind weder ein Neustart noch neue Beispieldaten erforderlich.
+
+[[zugang]]
+== 1. Demo öffnen
+
+. Auf dem Campus das HTW-Netz nutzen oder von außerhalb das HTW-VPN verbinden.
+. Die Adresse https://iseproject11.informatik.htw-dresden.de/ im Browser öffnen. Die Demo verwendet HTTPS auf Port 443. Für Port 80 ist keine Weiterleitung eingerichtet.
+. Bei einer Warnung wegen des selbst signierten Zertifikats zuerst Servername, Gültigkeit und den kompletten SHA-256-Fingerabdruck prüfen. Den aktuellen Vergleichswert gibt das Projektteam über einen vertrauenswürdigen Kanal weiter. Bei Abweichungen die Anmeldung abbrechen.
+. Im Browserdialog den Benutzernamen `team` und das intern verteilte Teampasswort eingeben.
+
+Der Browserdialog schützt die gesamte Demo einschließlich API und Bildern. Er ist unabhängig von Benutzerkonten innerhalb der Leihliste.
+Alle sehen dieselben Änderungen. Nur fiktive Daten und geeignete Testbilder verwenden.
+Eine lokal gestartete Entwicklungsumgebung hat ihre eigene Datenbank.
+
+[[aufbau]]
+== 2. Aufbau und Datenfluss
+
+image::deploy/images/zugriff.svg[Weg der Inventaranfrage vom Browser über socat und nginx bis zu Django und MariaDB,1100]
+
+*Was passiert beim Öffnen der Inventarliste?*
+
+. Der Browser baut eine verschlüsselte Verbindung zur VM auf. Der Dienst `leihliste-https.service` startet das Programm `socat`. Es nimmt auf `141.56.137.87:443` Verbindungen aus dem konfigurierten IPv4-Bereich `141.56.0.0/16` an und reicht sie an `127.0.0.1:443` auf derselben VM weiter.
+. Docker leitet diesen lokalen Port an den Container `frontend` weiter. Dort beendet nginx die TLS-Verschlüsselung, prüft den Teamzugang und liefert die Webanwendung aus. React läuft im Browser.
+. React fragt die Gegenstandstypen über `/api/inventory/typen/` ab. nginx leitet diese Anfrage im Docker-Netz `webnetz` an `backend:8000` weiter. Das Teampasswort bleibt bei nginx.
+. Gunicorn führt Django aus. Django liest die Daten über `dbnetz` aus MariaDB unter `datenbank:3306`. Die Antwort kommt als JSON zurück. React stellt daraus die Liste zusammen.
+
+*Und bei einem Bild?* Beim Speichern verarbeitet Django den Upload und legt die Datei im Medienverzeichnis ab.
+Beim späteren Abruf über `/media/` liest nginx das Bild direkt aus demselben Speicher. Für `/static/` gilt das gleiche Prinzip mit den gesammelten Django-Dateien.
+
+Der IP-Filter gilt für die HTTPS-Weiterleitung und umfasst mehr Geräte als die des Teams.
+Der SSH-Zugang wird separat verwaltet. Die Ports 8000 und 3306 sind auf der VM nicht als externe Docker-Ports veröffentlicht.
+
+[[dateien]]
+== 3. Wo liegt was?
+
+[cols="2,3",options="header"]
+|===
+|Ort auf der VM |Inhalt und Verwendung
+|`/srv/leihliste/app` |Arbeitskopie des Git-Repositorys. Hier laufen die Befehle für Updates.
+|`/srv/leihliste/config/demo.env` |Projektname, Build-Modus, Django-Einstellungen und Datenbankzugang. Die link:.env.server.example[Vorlage] enthält nur die Vorgaben.
+|`/srv/leihliste/config/demo.htpasswd` |Benutzername und Passwort-Hash für nginx.
+|`/srv/leihliste/config/demo-tls/` |`demo.crt` ist das öffentliche Zertifikat. `demo.key` ist der private Schlüssel.
+|`/srv/leihliste/backups/automatisch/` |Abgeschlossene Sicherungen in Ordnern mit dem Präfix `auto-` und einem UTC-Zeitstempel.
+|`/etc/systemd/system/` |Installierte Dienste für HTTPS und Backup sowie der Backup-Timer.
+|`/usr/local/sbin/leihliste-backup.sh` |Installierte Kopie des Sicherungsskripts.
+|===
+
+*Wie unterscheiden sich Image, Container und Volume?* Ein Image ist das gebaute Paket mit der Anwendung. Docker startet daraus einen Container.
+Beim Update kann Compose den Container ersetzen. Ein *Volume* speichert Dateien unabhängig vom Lebenszyklus eines Containers.
+Unter dem Projektnamen `leihliste-demo` verwaltet Docker drei Volumes.
+
+[cols="1,2,3",options="header"]
+|===
+|Volume |Inhalt |Zugriff
+|`db_daten` |MariaDB-Tabellen |Nur MariaDB verwendet `/var/lib/mysql`. Django arbeitet über SQL.
+|`media_daten` |Hochgeladene Bilder |Django schreibt nach `/app/media`. nginx liest dort.
+|`static_daten` |Statische Django-Dateien |`collectstatic` befüllt `/app/staticfiles`. nginx liest dort.
+|===
+
+WARNING: `docker compose down -v` kann die Volumes löschen. Den Projektnamen beibehalten, sonst kann Compose andere, leere Volumes anlegen.
+Passwörter, private Schlüssel, Konfigurationsdateien mit Zugangsdaten und Sicherungen gehören weder in Git noch in Screenshots oder Chats.
+
+[[ssh]]
+== 4. SSH und Compose vorbereiten
+
+*Am eigenen Rechner in Windows PowerShell* die Verbindung zur VM öffnen. Das SSH-Passwort wird verdeckt abgefragt.
+Beim ersten Verbindungsaufbau den SSH-Hostschlüssel mit einer vertrauenswürdigen Angabe abgleichen. Dieser Schlüssel gehört zu SSH und unterscheidet sich vom HTTPS-Zertifikat.
+
+[source,powershell]
+----
+ssh seproject@iseproject11.informatik.htw-dresden.de
+----
+
+*Auf der VM in Bash* den folgenden Block nach jeder neuen Anmeldung einmal ausführen.
+Alle weiteren Befehle in diesem Handbuch laufen auf der VM, sofern sie nicht ausdrücklich mit PowerShell gekennzeichnet sind.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+demo_compose() {
+  sudo docker compose \
+    --env-file /srv/leihliste/config/demo.env \
+    -f /srv/leihliste/app/docker-compose.server.yml \
+    -f /srv/leihliste/app/docker-compose.https.yml "$@"
+}
+demo_compose config --quiet
+demo_compose ps -a
+----
+
+`demo_compose` ist eine Abkürzung für die vollständige Compose-Anweisung. Sie gilt nur in dieser Sitzung.
+Die link:docker-compose.server.yml[Serverdatei] definiert Datenbank, Backend und Frontend.
+Die link:docker-compose.https.yml[HTTPS-Ergänzung] ersetzt die Portfreigabe, bindet die TLS-Dateien ein und aktiviert `config.settings_https`.
+`config --quiet` bleibt bei gültiger Konfiguration still. Die vollständige Ausgabe von `config` kann Geheimnisse enthalten.
+
+Die lokale Entwicklungsdatei `docker-compose.yml` spielt in diesem Aufruf keine Rolle. Auf der VM immer den vollständigen Aufruf oder die Funktion verwenden.
+Bei `demo_compose: command not found` den Funktionsblock erneut ausführen.
+
+Im Normalbetrieb laufen alle drei Container. Backend und Datenbank melden nach dem Start `healthy`.
+`exit` schließt die SSH-Sitzung. Die Demo bleibt erreichbar.
+
+[[befehle]]
+== 5. Befehlsliste für den Alltag
+
+Alle Abfragen in dieser Tabelle lassen die laufende Anwendung unverändert. Für `demo_compose` zuerst <<ssh,Abschnitt 4>> ausführen.
+
+[cols="2,3",options="header"]
+|===
+|Frage |Befehl auf der VM
+|Welcher Branch ist ausgecheckt? |`git -C /srv/leihliste/app status --short --branch`
+|Welcher Commit liegt auf der VM? |`git -C /srv/leihliste/app log -1 --oneline`
+|Welche Container laufen oder wurden beendet? |`demo_compose ps -a`
+|Was melden die letzten API-Anfragen? |`demo_compose logs --tail 60 frontend backend`
+|Wie verfolge ich einen Fehler live? |`demo_compose logs -f --tail 30 backend` (Ende mit Strg+C)
+|Ist nginx korrekt konfiguriert? |`demo_compose exec -T frontend nginx -t`
+|Sind Django und die Migrationen in Ordnung? |`demo_compose exec -T backend python manage.py check` und danach `demo_compose exec -T backend python manage.py migrate --check`
+|Welche Volumes gehören zur Demo? |`sudo docker volume ls --filter label=com.docker.compose.project=leihliste-demo`
+|Wie steht es um die Django-Sicherheitseinstellungen? |`demo_compose exec -T backend python manage.py check --deploy`
+|Wer lauscht auf Port 443? |`sudo ss -ltnp 'sport = :443'`
+|Ist die Weiterleitung aktiv? |`sudo systemctl status leihliste-https.service --no-pager`
+|Wann läuft die nächste Sicherung? |`sudo systemctl list-timers --all leihliste-backup.timer --no-pager`
+|Was geschah beim letzten Backup? |`sudo journalctl -u leihliste-backup.service --invocation=0 --no-pager`
+|Wie viel Speicher ist noch frei? |`df -h /srv/leihliste` und `sudo docker system df`
+|Wie viel Arbeitsspeicher wird genutzt? |`free -h` und `sudo docker stats --no-stream`
+|Gibt es ausgefallene Dienste? |`systemctl --failed --no-pager`
+|===
+
+[[update]]
+== 6. Neue Version ausrollen
+
+Ein Push auf GitHub ändert die laufende Demo erst, wenn die Version auf der VM übernommen und bei Bedarf neu gebaut wurde.
+Die Sicherung vor einem Update hält auch den bisherigen Git-Stand fest. Währenddessen sollten keine Bilder geändert werden.
+
+=== Vorbereiten
+
+Nach <<ssh,der Anmeldung>> zuerst den Arbeitsstand und die neuen Commits prüfen.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+git fetch origin
+git status --short --branch
+git log --oneline 'HEAD..@{upstream}'
+git diff --stat HEAD '@{upstream}'
+----
+
+Bei lokalen Änderungen, einem unerwarteten Branch oder auseinanderlaufenden Ständen zuerst die Ursache klären.
+Für ein Update des aktuellen Branches vor dem Einspielen <<backup,eine Sicherung starten und kontrollieren>>.
+Für reine Dokumentationsänderungen genügt `git pull --ff-only`.
+
+=== Anwendung aktualisieren
+
+[source,bash]
+----
+git pull --ff-only &&
+demo_compose config --quiet &&
+demo_compose up -d --build --wait &&
+demo_compose ps -a &&
+bash deploy/https/pruefen.sh
+----
+
+`--ff-only` verhindert einen unbeabsichtigten Merge auf dem Server. `--build` übernimmt Änderungen aus dem Quellcode, `--wait` wartet auf laufende bzw. gesunde Container.
+Beim Start führt das Backend die Migrationen und `collectstatic` aus.
+Das Prüfskript erwartet viermal `401` ohne Anmeldung. Danach das Teampasswort eingeben. Die API sollte die aktuelle Anzahl der Gegenstandstypen liefern.
+Das Skript prüft den lokalen nginx. Die externe Weiterleitung lässt sich zusätzlich im Browser über die Demo-Adresse prüfen.
+
+Bei einem Fehler stoppt die Befehlsfolge. Ein fehlgeschlagener Schritt macht vorherige Schritte wie Datenbankmigrationen nicht automatisch rückgängig. Mit <<fehler,Abschnitt 9>> fortfahren.
+Eine neue Version von Dienstdateien oder vom Backup-Skript erfordert zusätzlich die <<dienste,Installation der betroffenen Dateien>>.
+
+=== Sonderfall nach dem Merge auf main
+
+Erst wechseln, wenn die Serverdateien in `origin/main` enthalten sind, der Arbeitsstand sauber ist und eine aktuelle Sicherung vorliegt.
+Der folgende Block ist eine Alternative zum normalen Update. Der Feature-Branch bleibt erhalten.
+
+[source,bash]
+----
+cd /srv/leihliste/app &&
+git fetch origin &&
+test -z "$(git status --porcelain)" &&
+git cat-file -e origin/main:docker-compose.https.yml &&
+git cat-file -e origin/main:deploy/https/leihliste-https.service &&
+git switch main &&
+git merge --ff-only origin/main &&
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" &&
+demo_compose config --quiet &&
+demo_compose up -d --build --wait &&
+bash deploy/https/pruefen.sh
+----
+
+
+[[backup]]
+== 7. Sicherung starten und prüfen
+
+image::deploy/images/sicherung.svg[Inhalte und Speicherort der automatischen Sicherung auf der VM,1100]
+
+Der Timer startet täglich gegen *03:15 Uhr deutscher Zeit*. In der UTC-Anzeige der VM entspricht das im Winter 02:15 Uhr und im Sommer 01:15 Uhr.
+Nach einer Abschaltung holt ein aktiver Timer einen verpassten Termin beim Start nach.
+
+=== Sofort sichern
+
+[source,bash]
+----
+sudo systemctl start leihliste-backup.service &&
+sudo systemctl show leihliste-backup.service -p Result -p ExecMainStatus
+sudo journalctl -u leihliste-backup.service --invocation=0 --no-pager
+----
+
+Erfolg bedeutet `Result=success`, `ExecMainStatus=0`, vier bestätigte Prüfsummen und einen neuen Ordner im Journal.
+Der Dienst beendet sich danach planmäßig. Der Timer bleibt aktiv.
+Bei einem Fehler vor dem Update anhalten und die im Journal genannte Phase prüfen.
+
+=== Letzte automatische Sicherung finden
+
+[source,bash]
+----
+sicherung=$(find /srv/leihliste/backups/automatisch -mindepth 1 -maxdepth 1 \
+  -type d -name 'auto-*' -print | sort | tail -n 1)
+if [ -n "$sicherung" ]; then
+  printf '%s\n' "$sicherung"
+  (cd "$sicherung" && sha256sum -c SHA256SUMS && cat commit.txt)
+else
+  echo "Noch keine automatische Sicherung vorhanden."
+fi
+----
+
+Das Skript entfernt nach erfolgreicher Sicherung abgeschlossene automatische Stände, die älter als sieben Tage sind.
+Manuelle Aufrufe über `systemctl start` unterliegen derselben Frist. Andere Ordner direkt unter `backups/` bleiben erhalten.
+
+* `datenbank.sql.gz` enthält den Datenbankexport, `medien.tar.gz` die hochgeladenen Dateien.
+* `commit.txt` bezeichnet den ausgecheckten Git-Stand. Bei einem ausstehenden Neubau können die laufenden Container älter sein.
+* `demo.env` enthält Zugangsdaten im Klartext. Das gesamte Archiv vertraulich behandeln.
+* Die TLS-Dateien und `demo.htpasswd` separat geschützt aufbewahren. Die Sicherungen liegen auf derselben VM. Bei Verlust der VM braucht das Team eine unabhängige Kopie.
+
+[[probe]]
+== 8. Wiederherstellung testen
+
+Prüfsummen zeigen, ob Dateien seit der Sicherung verändert wurden. Eine Importprobe zeigt zusätzlich, ob MariaDB die Daten lesen kann.
+Zuerst <<backup,die letzte Sicherung bestimmen>> und den Pfad kontrollieren. Danach im selben SSH-Fenster den gesamten Block ausführen.
+
+Die Probe benutzt eine temporäre MariaDB ohne Netzwerk und ohne die Volumes der Demo.
+Sie ist für kleine Demodaten ausgelegt. Bei größeren Sicherungen vorher freien Arbeitsspeicher und Platz unter `/tmp` kontrollieren.
+
+[source,bash]
+----
+sudo -v && (
+  set -euo pipefail
+  umask 077
+  cd "${sicherung:?Zuerst den Sicherungsordner festlegen}"
+  sha256sum -c SHA256SUMS
+  image=$(sudo -n docker inspect -f '{{.Image}}' leihliste-demo-datenbank-1)
+  tmp=$(mktemp -d)
+  id=""
+  aufraeumen() {
+    if [ -n "$id" ]; then
+      sudo -n docker rm -f "$id" >/dev/null || echo "Testcontainer prüfen: $id"
+    fi
+    rm -rf -- "$tmp"
+  }
+  trap aufraeumen EXIT
+  mkdir "$tmp/medien"
+  tar -xzf medien.tar.gz -C "$tmp/medien"
+  echo "Anzahl Mediendateien"
+  find "$tmp/medien" -type f | wc -l
+  printf 'MARIADB_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 32)" > "$tmp/test.env"
+  id=$(sudo -n docker run -d --rm --network none \
+    --tmpfs /var/lib/mysql:rw,size=512m --env-file "$tmp/test.env" \
+    -e MARIADB_DATABASE=restoretest "$image")
+  ende=$((SECONDS + 90))
+  until sudo -n docker exec "$id" healthcheck.sh --connect --innodb_initialized \
+      >/dev/null 2>&1; do
+    if (( SECONDS >= ende )); then echo "Testdatenbank nicht bereit"; exit 1; fi
+    sleep 2
+  done
+  {
+    gzip -dc datenbank.sql.gz
+    printf '\n'
+    echo 'SELECT COUNT(*) AS Typen FROM gegenstandstyp;'
+    echo 'SELECT COUNT(*) AS Exemplare FROM gegenstandsexemplar;'
+  } | sudo -n timeout 90s docker exec -i "$id" sh -ec '
+    export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"
+    exec mariadb -uroot restoretest
+  '
+)
+----
+
+Die Anzahlen mit dem Bestand zum Sicherungszeitpunkt abgleichen.
+Der ursprüngliche Beispieldatensatz enthält acht Typen und 16 Exemplare. Nach Änderungen sind andere Werte zu erwarten.
+Ein leerer Medienordner ist vor dem ersten Upload normal.
+Die Probe entfernt ihre Testdaten beim Verlassen des Blocks. Sie ersetzt keine laufenden Daten.
+Eine echte Rücksicherung vorab im Team abstimmen, Schreibzugriffe anhalten und den aktuellen Stand separat sichern.
+
+[[fehler]]
+== 9. Extras für Störungen
+
+=== Die Website öffnet sich nicht
+
+*Lokal in PowerShell* zuerst DNS und die Verbindung zur VM prüfen.
+
+[source,powershell]
+----
+Resolve-DnsName iseproject11.informatik.htw-dresden.de -Type A
+Test-NetConnection iseproject11.informatik.htw-dresden.de -Port 443
+----
+
+Erwartet werden `141.56.137.87` und `TcpTestSucceeded : True`. Das weist nur die TCP-Verbindung nach.
+Bei einem Fehler zuerst VPN und Netzwerk prüfen. Wenn SSH erreichbar ist, auf der VM fortfahren.
+
+[source,bash]
+----
+sudo ss -ltnp 'sport = :443'
+sudo journalctl -u leihliste-https.service -b -n 25 --no-pager
+demo_compose ps -a
+bash /srv/leihliste/app/deploy/https/pruefen.sh
+----
+
+* Nur `127.0.0.1:443` sichtbar und lokaler Test erfolgreich? nginx ist erreichbar. Den Zustand von `leihliste-https.service` und die Netzverbindung prüfen.
+* Nur `141.56.137.87:443` sichtbar? Die Weiterleitung läuft, der lokale Docker-Port fehlt. Frontend-Protokoll und Compose-Konfiguration prüfen.
+* Beide Adressen sichtbar? Bei einer Zertifikatswarnung <<zertifikat,den Fingerabdruck abgleichen>>.
+
+=== Die Seite lädt, das Inventar fehlt
+
+Nach einem VM-Neustart kann nginx bereits antworten, während Django noch startet. Kurz warten und neu laden.
+Bei anhaltendem Fehler in dieser Reihenfolge prüfen.
+
+[source,bash]
+----
+demo_compose ps -a
+demo_compose logs --tail 50 datenbank backend frontend
+demo_compose exec -T backend python manage.py check
+demo_compose exec -T backend python manage.py migrate --check
+----
+
+[cols="1,3",options="header"]
+|===
+|Meldung |Nächster Schritt
+|`401 Unauthorized` |Ohne Anmeldung erwartet. Bei Wiederholung im privaten Browserfenster mit `team` und aktuellem Passwort anmelden.
+|`403 Forbidden` beim Speichern |Die offizielle HTTPS-Adresse öffnen. nginx prüft bei Schreibzugriffen den Ursprung (`Origin`). Bei passender Adresse die API-Antwort und Berechtigungen prüfen.
+|`413 Request Entity Too Large` |Die gesamte Anfrage überschreitet das nginx-Limit von 10 MiB. Ein kleineres Bild verwenden.
+|`421 Misdirected Request` |Den vorgesehenen Servernamen statt der IP im Browser verwenden.
+|`502 Bad Gateway` |Backend und Datenbank prüfen. Falls das Backend nach einem Austausch eine neue interne IP hat und gesund ist, nginx mit `demo_compose restart frontend` neu starten.
+|Bild fehlt |Mit `demo_compose exec -T backend ls -la /app/media` den Speicher und mit `demo_compose logs --tail 30 frontend` den angeforderten Pfad prüfen.
+|===
+
+=== Geänderte nginx-Konfiguration vorab prüfen
+
+Eine separate Probe auf dem lokalen Port 8443 verwendet das bestehende Backend und die TLS-Dateien. Der reguläre Zugang bleibt erreichbar.
+Die Probe ist für die Prüfung der Anmeldung und lesende API-Aufrufe gedacht. Die Angaben zum Ursprung beziehen sich weiterhin auf die reguläre HTTPS-Adresse.
+Bei Änderungen am Frontend-Image vorab `demo_compose build frontend` ausführen.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+demo_compose run -d --no-deps --name leihliste-https-probe \
+  -p 127.0.0.1:8443:443 frontend &&
+sudo docker logs leihliste-https-probe &&
+bash deploy/https/pruefen.sh 8443
+----
+
+Den selbst gestarteten Testcontainer nach Abschluss mit `sudo docker rm -f leihliste-https-probe` entfernen.
+Die reguläre Demo wird dadurch nicht aktualisiert. Für die Übernahme <<update,Abschnitt 6>> verwenden.
+
+=== Dienst gezielt neu starten
+
+Nur den betroffenen Befehl wählen. Ein Neustart unterbricht laufende Anfragen.
+Bei Änderungen am Code oder an Umgebungsvariablen stattdessen <<update,die Version neu ausrollen>>.
+
+[cols="2,3",options="header"]
+|===
+|Situation |Befehl
+|Weiterleitung neu starten |`sudo systemctl restart leihliste-https.service`
+|Backend neu starten |`demo_compose restart backend`
+|nginx neu starten |`demo_compose restart frontend`
+|Gestoppte Demo wieder starten |`demo_compose up -d --wait`
+|Backup-Timer nach einer Pause einschalten |`sudo systemctl enable --now leihliste-backup.timer`
+|Fehlgeschlagene Sicherung nach der Reparatur erneut starten |`sudo systemctl reset-failed leihliste-backup.service` und danach <<backup,sofort sichern>>
+|===
+
+Für einen geplanten Neustart der gesamten VM die Unterbrechung abstimmen, mit `loginctl list-sessions` aktive Sitzungen prüfen und vorher sichern.
+`sudo reboot` trennt die SSH-Verbindung. Nach dem Wiederverbinden erst `uptime`, `systemctl --failed` und `demo_compose ps -a` prüfen.
+Docker startet zuvor laufende Container mit `unless-stopped` automatisch. Manuell gestoppte Container können gestoppt bleiben.
+
+[[passwort]]
+== 10. Teampasswort ändern
+
+Das betrifft alle Teammitglieder. Das Passwort ausschließlich an der verdeckten Eingabeaufforderung eingeben.
+Der Container kopiert die Passwortdatei beim Start in einen temporären Speicher. Nach dem Wechsel das Frontend neu erstellen.
+
+[source,bash]
+----
+(
+  set -e
+  umask 077
+  datei=/srv/leihliste/config/demo.htpasswd
+  test -s "$datei"
+  htpasswd -B -C 10 "$datei" team
+  chmod 600 "$datei"
+  htpasswd -v "$datei" team
+  demo_compose up -d --force-recreate --no-deps frontend
+  bash /srv/leihliste/app/deploy/https/pruefen.sh
+)
+----
+
+Das neue Passwort intern über einen geeigneten geschützten Kanal mitteilen.
+Bei einem vergessenen Passwort dieselben Schritte verwenden. Die Datei enthält nur einen Hash.
+
+
+[[zertifikat]]
+== 11. Zertifikat prüfen oder erneuern
+
+=== Laufzeit und Fingerabdruck
+
+Auf der VM den Fingerabdruck des öffentlichen Zertifikats ausgeben. Der zweite Befehl warnt, wenn weniger als 30 Tage verbleiben.
+
+[source,bash]
+----
+crt=/srv/leihliste/config/demo-tls/demo.crt
+openssl x509 -in "$crt" -noout -dates -ext subjectAltName -fingerprint -sha256
+openssl x509 -in "$crt" -noout -checkend 2592000
+----
+
+Den aktuellen Fingerabdruck dem Team über einen verlässlichen Kanal mitteilen.
+Nach jeder Erneuerung ändert sich dieser Wert. Der Browser muss das Zertifikat für `iseproject11.informatik.htw-dresden.de` anzeigen.
+
+*Optional in PowerShell mit SSH-Zugang* ausschließlich das öffentliche Zertifikat kopieren und die gesamte Verbindung prüfen.
+Dazu muss der SSH-Hostschlüssel bereits verifiziert sein.
+
+[source,powershell]
+----
+scp seproject@iseproject11.informatik.htw-dresden.de:/srv/leihliste/config/demo-tls/demo.crt "$HOME\Downloads\Leihliste-Demo.crt"
+curl.exe --noproxy "*" --cacert "$HOME\Downloads\Leihliste-Demo.crt" --user team -I https://iseproject11.informatik.htw-dresden.de/
+----
+
+Nach Eingabe des Teampassworts sollte `200 OK` erscheinen.
+Bei einem Zertifikatsfehler zuerst Name, Gültigkeit und Fingerabdruck prüfen.
+
+[[tlsneu]]
+=== Neues Zertifikat für die Demo erstellen
+
+Nur bei der Ersteinrichtung oder für einen geplanten Wechsel verwenden.
+Der Block erzeugt und prüft das neue Paar in einem privaten Unterordner. Das bisherige Paar bleibt bei einer Erneuerung darin als `alt.crt` und `alt.key` erhalten.
+Während des Wechsels keine parallelen Updates starten.
+
+[source,bash]
+----
+(
+  set -e
+  umask 077
+  cd /srv/leihliste/config/demo-tls
+  neu=$(mktemp -d ./wechsel-XXXXXX)
+  host=iseproject11.informatik.htw-dresden.de
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+    -noenc -sha256 -days 180 -config /dev/null -subj "/CN=$host" \
+    -addext "subjectAltName=DNS:$host" \
+    -addext "basicConstraints=critical,CA:FALSE" \
+    -addext "keyUsage=critical,digitalSignature" \
+    -addext "extendedKeyUsage=serverAuth" \
+    -keyout "$neu/demo.key" -out "$neu/demo.crt"
+  openssl verify -CAfile "$neu/demo.crt" -check_ss_sig \
+    -purpose sslserver -verify_hostname "$host" "$neu/demo.crt"
+  if [ -e demo.key ] || [ -e demo.crt ]; then
+    cp demo.key "$neu/alt.key"
+    cp demo.crt "$neu/alt.crt"
+  fi
+  mv "$neu/demo.key" demo.key
+  mv "$neu/demo.crt" demo.crt
+  echo "Wechselordner: $neu"
+  openssl x509 -in demo.crt -noout -dates -fingerprint -sha256
+)
+----
+
+Bei einer *laufenden Demo* nach erfolgreicher Erstellung die eingebundenen Dateien neu laden und prüfen.
+Bei der *Ersteinrichtung* direkt zu <<starten,Demo starten>> springen.
+
+[source,bash]
+----
+demo_compose up -d --force-recreate --no-deps frontend &&
+demo_compose exec -T frontend nginx -t &&
+bash /srv/leihliste/app/deploy/https/pruefen.sh
+----
+
+Nach erfolgreichem Wechsel den neuen Fingerabdruck verteilen und alte private Schlüssel nach Ablauf der Rückfallfrist sicher aus dem Wechselordner entfernen.
+
+[[dienste]]
+== 12. Systemdienste einrichten oder aktualisieren
+
+systemd ist die Dienstverwaltung von Ubuntu. Sie verwendet installierte Kopien aus `/etc/systemd/system/`.
+Ein `git pull` ändert diese Kopien nicht. Vor dem Ersetzen vorhandene Dateien vergleichen.
+Eine leere Ausgabe von `diff` bedeutet Übereinstimmung. Bei einer Erstinstallation fehlen die Zielpfade noch.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+diff -u /etc/systemd/system/leihliste-https.service deploy/https/leihliste-https.service
+diff -u /etc/systemd/system/leihliste-backup.service deploy/backup/leihliste-backup.service
+diff -u /etc/systemd/system/leihliste-backup.timer deploy/backup/leihliste-backup.timer
+diff -u /usr/local/sbin/leihliste-backup.sh deploy/backup/leihliste-backup.sh
+----
+
+=== HTTPS-Weiterleitung
+
+Den Dienst erst nach einem erfolgreichen lokalen HTTPS-Test aktivieren.
+Die IP-Adresse von `ens33` muss zur Dienstdatei passen. `HTTPS_BIND_IP` bleibt in `demo.env` ungesetzt.
+Docker belegt dadurch nur `127.0.0.1:443`. Eine direkte Bindung an die Server-IP würde mit `socat` kollidieren.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+ip -br addr show ens33
+sudo systemd-analyze verify ./deploy/https/leihliste-https.service
+----
+
+Wenn die Konfiguration passt, die geprüfte Datei übernehmen. `restart` startet auch einen bislang inaktiven Dienst.
+
+[source,bash]
+----
+sudo install -o root -g root -m 0644 deploy/https/leihliste-https.service /etc/systemd/system/ &&
+sudo systemctl daemon-reload &&
+sudo systemctl enable leihliste-https.service &&
+sudo systemctl restart leihliste-https.service &&
+sudo ss -ltnp 'sport = :443'
+----
+
+Für Wartung kann `sudo systemctl stop leihliste-https.service` den Teamzugang vorübergehend schließen.
+`sudo systemctl start leihliste-https.service` öffnet ihn wieder. Dabei bleiben die Container in Betrieb.
+
+=== Backup und Timer
+
+Die installierten Dateien gehören root. Der Sicherungsdienst läuft als `seproject` mit Zugriff auf Docker.
+Daher nur geprüfte Skripte übernehmen. Den Docker-Socket nicht allgemein freigeben.
+
+[source,bash]
+----
+cd /srv/leihliste/app/deploy/backup
+bash -n leihliste-backup.sh &&
+sudo systemd-analyze verify ./leihliste-backup.service ./leihliste-backup.timer &&
+sudo install -o root -g root -m 0755 leihliste-backup.sh /usr/local/sbin/ &&
+sudo install -o root -g root -m 0644 leihliste-backup.service leihliste-backup.timer /etc/systemd/system/ &&
+sudo systemctl daemon-reload
+----
+
+Jetzt <<backup,eine Sicherung starten und kontrollieren>>. Erst nach Erfolg die Zeitsteuerung aktivieren bzw. neu laden.
+
+[source,bash]
+----
+sudo systemctl enable leihliste-backup.timer &&
+sudo systemctl restart leihliste-backup.timer &&
+sudo systemctl list-timers --all leihliste-backup.timer --no-pager
+cd /srv/leihliste/app
+----
+
+[[erststart]]
+== 13. Neue Demo auf einer vorbereiteten VM
+
+Nur für eine *leere* Installation auf der vorgesehenen HTW-VM mit dem Benutzer `seproject`.
+Vorausgesetzt sind Ubuntu, SSH, sudo, Git, Python 3, OpenSSL, curl, Docker Engine und Compose ab 2.24.4 für `!override`.
+Bei einer bestehenden Demo mit <<ssh,Abschnitt 4>> beginnen. Für die Wiederherstellung einer vorhandenen Datenbank die ursprünglichen Zugangsdaten erhalten.
+
+=== Verzeichnisse und Code
+
+[source,bash]
+----
+sudo docker version
+sudo docker compose version
+sudo apt install --no-install-recommends socat apache2-utils
+sudo install -d -o seproject -g seproject -m 0750 /srv/leihliste
+cd /srv/leihliste
+mkdir -m 700 config backups
+mkdir -m 700 config/demo-tls
+git clone https://github.com/RicoHTWDD/Leihliste_B1_SoSe26.git app
+cd app
+git status --short --branch
+----
+
+Enthält `main` die Serverdateien noch nicht, vor der Einrichtung mit `git switch feature/227-server-integration` zum bereitgestellten Branch wechseln.
+Sobald der Merge erfolgt ist, auf `main` bleiben.
+
+=== Zugangsdaten einmalig erzeugen
+
+Die Vorlage gibt `COMPOSE_PROJECT_NAME=leihliste-demo` und `VITE_MODE=demo` vor.
+Der Projektname bestimmt die Volumenamen und die im Backup-Skript erwarteten Containernamen. Vite übernimmt den Modus beim Bau des Frontends.
+Das folgende Beispiel legt neue Geheimnisse an, ohne sie auszugeben. Eine vorhandene `demo.env` bleibt erhalten.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+python3 - <<'PY'
+from pathlib import Path
+import os, secrets
+
+os.umask(0o077)
+inhalt = Path(".env.server.example").read_text(encoding="utf-8")
+for name in ("DJANGO_SECRET_KEY", "DB_PASSWORD", "DB_ROOT_PASSWORD"):
+    feld = f"{name}=\n"
+    if inhalt.count(feld) != 1:
+        raise SystemExit(f"Vorlage prüfen: {name}")
+    inhalt = inhalt.replace(feld, f"{name}={secrets.token_hex(64)}\n")
+with Path("/srv/leihliste/config/demo.env").open("x", encoding="utf-8") as ziel:
+    ziel.write(inhalt.rstrip() + "\n")
+PY
+----
+
+Erst nach erfolgreicher Erstellung den Teamzugang anlegen.
+
+[source,bash]
+----
+(
+  umask 077
+  datei=/srv/leihliste/config/demo.htpasswd
+  test ! -e "$datei" && htpasswd -cB -C 10 "$datei" team
+)
+----
+
+Anschließend <<tlsneu,das Zertifikat erstellen>> und die Funktion `demo_compose` aus <<ssh,Abschnitt 4>> definieren.
+
+[[starten]]
+=== Demo starten und mit Beispielen füllen
+
+[source,bash]
+----
+cd /srv/leihliste/app
+demo_compose config --quiet &&
+demo_compose up -d --build --wait &&
+demo_compose exec -T backend python manage.py check &&
+demo_compose exec -T frontend nginx -t
+----
+
+Nur für eine neue Demodatenbank Beispieldaten erzeugen. Ein erneuter Aufruf kann bestehende Beispieldaten aktualisieren.
+
+[source,bash]
+----
+demo_compose exec -T backend python manage.py seed_data &&
+bash deploy/https/pruefen.sh
+----
+
+Zum Abschluss <<dienste,HTTPS-Dienst und Backups installieren>> und die gemeinsame Demo von einem zweiten Gerät aus aufrufen.
+
+=== Weiterführende Projektdateien
+
+* link:deploy/README.adoc[Kurzfassung für den laufenden Betrieb]
+* link:deploy/https/README.adoc[HTTPS, separater Testcontainer und lokaler HTTP-Notbetrieb]
+* link:deploy/backup/README.adoc[Aufbewahrung und Rechte des Backup-Dienstes]

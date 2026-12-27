@@ -13,6 +13,22 @@
 !.env.example
 !.env.server.example
 
+# Serverspezifische Zugangsdaten und Zertifikate
+*.htpasswd
+.htpasswd
+*.key
+*.pem
+*.p12
+*.pfx
+demo.crt
+Leihliste-Demo.crt
+
+# Lokale Sicherungen des Projektservers
+datenbank.sql
+datenbank.sql.gz
+medien.tar.gz
+/server-backups/
+
 # Python
 __pycache__/
 *.py[cod]
@@ -29,7 +45,7 @@ db.sqlite3
 # IDE
 .vscode/
 
-# Testing 
+# Testing
 .coverage
 htmlcov/
 

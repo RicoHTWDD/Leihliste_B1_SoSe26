@@ -1,0 +1,105 @@
+= HTTPS und Teamzugang für die Leihliste-Demo
+
+Beim Aufruf der Demo fragt der Browser nach dem Benutzernamen `team` und dem gemeinsamen Passwort.
+nginx prüft die Anmeldung für die Website, die API und hochgeladene Bilder.
+Der Teamzugang ist unabhängig von den Benutzerkonten in der Leihliste.
+
+== Voraussetzungen
+
+Die Anleitung setzt das laufende Compose-Projekt `leihliste-demo` und Docker Compose ab Version 2.24.4 voraus.
+Die Konfigurationsdateien liegen außerhalb des Repositorys unter `/srv/leihliste/config/`.
+
+[cols="2,3",options="header"]
+|===
+|Datei |Zweck
+|`demo.env` |Einstellungen für die Demo und die Datenbank
+|`demo.htpasswd` |Benutzername und Passwort-Hash für den Teamzugang
+|`demo-tls/demo.crt` |Öffentliches Zertifikat für den Servernamen
+|`demo-tls/demo.key` |Privater Schlüssel zum Zertifikat
+|===
+
+== HTTPS vorbereiten und testen
+
+Die Befehle in derselben Bash-Sitzung auf dem Server ausführen.
+Die Funktion `demo_compose` kombiniert die Serverkonfiguration mit den HTTPS-Einstellungen.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+demo_compose() {
+  sudo docker compose --env-file /srv/leihliste/config/demo.env \
+    -f docker-compose.server.yml -f docker-compose.https.yml "$@"
+}
+demo_compose config --quiet
+----
+
+Bleibt die Ausgabe leer, ist die Konfiguration gültig.
+Ein zusätzlicher nginx-Container auf Port 8443 ermöglicht den Test, während die bisherige Demo weiterläuft.
+
+[source,bash]
+----
+demo_compose run -d --no-deps --name leihliste-https-probe \
+  -p 127.0.0.1:8443:443 frontend
+sudo docker logs leihliste-https-probe
+bash deploy/https/pruefen.sh 8443
+----
+
+Das Skript prüft das Zertifikat. Vier Antworten mit `401 Unauthorized` bestätigen, dass der Zugriff ohne Anmeldung gesperrt ist.
+Nach Eingabe des Teampassworts sollte die Anzahl der Gegenstandstypen erscheinen.
+Anschließend den Testcontainer entfernen.
+
+[source,bash]
+----
+sudo docker rm -f leihliste-https-probe
+----
+
+== Demo auf HTTPS umstellen
+
+Nach erfolgreichem Test das aktuelle Backup prüfen und die Demo neu starten.
+
+[source,bash]
+----
+demo_compose up -d --build --wait
+demo_compose ps
+demo_compose exec -T frontend nginx -t
+bash deploy/https/pruefen.sh
+demo_compose exec -T backend python manage.py check --deploy
+----
+
+Standardmäßig nutzen Demo und Prüfskript die lokale Adresse `127.0.0.1:443`.
+Für den Zugriff von anderen Geräten die freigegebene IP-Adresse des Servers in `demo.env` als `HTTPS_BIND_IP` eintragen und `demo_compose up -d --wait` ausführen.
+
+Die Demo im Browser über `https://iseproject11.informatik.htw-dresden.de` aufrufen.
+nginx akzeptiert Formulare nur von dieser Adresse.
+Bei einem selbst signierten Zertifikat vor der ersten Anmeldung den Fingerabdruck über einen vertrauenswürdigen Kanal abgleichen.
+
+== Wartung
+
+*Zertifikat prüfen*
+
+[source,bash]
+----
+openssl x509 -in /srv/leihliste/config/demo-tls/demo.crt -noout -dates -fingerprint -sha256
+----
+
+*Teampasswort ändern*
+
+[source,bash]
+----
+htpasswd -B -C 10 /srv/leihliste/config/demo.htpasswd team
+demo_compose up -d --force-recreate --no-deps frontend
+----
+
+Der zweite Befehl erstellt den Frontend-Container neu. So lädt nginx auch ein ausgetauschtes Zertifikat.
+Die link:../backup/README.adoc[automatische Sicherung] enthält weder die Zertifikatsdateien noch `demo.htpasswd`.
+Diese Dateien separat geschützt aufbewahren.
+
+== Bei Problemen zu HTTP zurückkehren
+
+Die ursprüngliche Serverkonfiguration stellt den lokalen HTTP-Zugang ohne Teamabfrage wieder her.
+
+[source,bash]
+----
+sudo docker compose --env-file /srv/leihliste/config/demo.env \
+  -f docker-compose.server.yml up -d --build --wait
+----

@@ -1,0 +1,51 @@
+# HTW-Demo (#227), zusätzlich zu docker-compose.server.yml laden.
+# Port 80 der Basisdatei ersetzen. Zuerst nur auf der VM testen.
+services:
+  backend:
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings_https
+
+  frontend:
+    ports: !override
+      - "${HTTPS_BIND_IP:-127.0.0.1}:443:443"
+    volumes:
+      - type: bind
+        source: ./deploy/https/nginx.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/leihliste/config/demo-tls/demo.crt
+        target: /etc/nginx/demo.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/leihliste/config/demo-tls/demo.key
+        target: /etc/nginx/demo.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/leihliste/config/demo.htpasswd
+        target: /etc/nginx/demo.htpasswd
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /run/leihliste
+    # Der Master startet als root, die Worker laufen als nginx.
+    # Nur die Passwortdatei wird für die Worker im Container lesbar.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        test -s /etc/nginx/demo.htpasswd
+        cp /etc/nginx/demo.htpasswd /run/leihliste/team.htpasswd
+        chown root:nginx /run/leihliste /run/leihliste/team.htpasswd
+        chmod 0750 /run/leihliste
+        chmod 0640 /run/leihliste/team.htpasswd
+        nginx -t
+        exec nginx -g 'daemon off;'

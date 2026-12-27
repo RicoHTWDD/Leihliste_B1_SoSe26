@@ -1,0 +1,86 @@
+= Leihliste auf der HTW-VM sichern
+:toc:
+
+== Was gesichert wird
+
+Der Dienst sichert die MariaDB-Datenbank `leihliste_demo`, den Inhalt von `/app/media`, die Datei `/srv/leihliste/config/demo.env` und die aktuelle Git-Commit-ID von `/srv/leihliste/app`.
+Die Commit-ID beschreibt den Checkout. Sie ist nur dann der eingesetzte Stand, wenn die Container nach dem letzten Update neu gebaut wurden.
+
+Die Sicherungen liegen unter `/srv/leihliste/backups/automatisch/auto-<UTC-Zeit>-<Zufall>`.
+Die manuelle Sicherung bleibt im übergeordneten Ordner erhalten.
+Die Uhrzeit im Ordnernamen ist UTC. Der Timer startet täglich gegen 03:15 Uhr deutscher Ortszeit und holt nach Ausfall der VM einen verpassten Termin beim Start nach.
+Bei Fehlern versucht systemd den Start mit einer Minute Abstand erneut. Innerhalb von 30 Minuten sind bis zu drei Starts möglich.
+
+Das Skript prüft den Datenbankexport, die Archive und die Prüfsummen, bevor es den neuen Ordner freigibt.
+Anschließend entfernt es abgeschlossene automatische Sicherungen, deren UTC-Zeitstempel mehr als sieben Tage zurückliegt.
+Den Unterordner ausschließlich vom Skript verwalten lassen.
+
+IMPORTANT: Die Datei `demo.env` enthält die Zugangsdaten im Klartext. Das Verzeichnis und alle Archive vertraulich behandeln. Keine Sicherungsdateien in Git, öffentliche Freigaben oder Chats kopieren.
+Alle Kopien liegen auf derselben VM. Bei Verlust der VM hilft eine zusätzliche verschlüsselte Kopie auf einem getrennten, zugelassenen Speicher.
+
+== Voraussetzungen und Installation
+
+Die Anleitung gilt für die laufende Demo mit dem Compose-Projektnamen `leihliste-demo` unter Ubuntu.
+Der Dienst setzt die Container `leihliste-demo-datenbank-1` und `leihliste-demo-backend-1` voraus.
+Die Dateien zuerst im Projekt prüfen und über den Feature-Branch auf die VM übernehmen.
+Alle folgenden Befehle im SSH-Terminal der VM ausführen.
+
+[source,bash]
+----
+cd /srv/leihliste/app
+git status --short --branch
+git pull --ff-only
+cd /srv/leihliste/app/deploy/backup
+bash -n leihliste-backup.sh
+systemd-analyze verify ./leihliste-backup.service ./leihliste-backup.timer
+systemd-analyze calendar '*-*-* 03:15:00 Europe/Berlin'
+stat -c '%U %G %a %n' /var/run/docker.sock /srv/leihliste/backups
+----
+
+Beim ersten Einrichten muss der Branch die Backup-Dateien enthalten.
+Der Docker-Socket sollte der Gruppe `docker` Schreibzugriff geben, der Sicherungsordner dem Nutzer `seproject` gehören und Modus 700 haben.
+Bei abweichenden Rechten die Konfiguration überprüfen. Den Docker-Socket nicht allgemein freigeben.
+
+Der Dienst läuft als `seproject`. Nur sein Prozess erhält zusätzlich die Gruppe `docker`.
+Wer den Docker-Socket kontrolliert, kann Administratorrechte erlangen.
+Deshalb läuft eine geprüfte, nur durch root veränderbare Kopie. Nach Änderungen müssen die Dateien erneut installiert werden.
+Bei einer bestehenden Installation die Dateien vor dem Ersetzen vergleichen.
+
+[source,bash]
+----
+cd /srv/leihliste/app/deploy/backup
+sudo install -o root -g root -m 0755 leihliste-backup.sh /usr/local/sbin/leihliste-backup.sh
+sudo install -o root -g root -m 0644 leihliste-backup.service leihliste-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start leihliste-backup.service
+sudo systemctl show leihliste-backup.service -p Result -p ExecMainStatus
+sudo journalctl -u leihliste-backup.service -n 25 --no-pager
+ls -ld /srv/leihliste/backups/automatisch/auto-*
+----
+
+Bei einem erfolgreichen Test erscheinen `Result=success`, `ExecMainStatus=0`, vier erfolgreiche Prüfsummen und der neue Sicherungsordner.
+Der einmalige Dienst ist nach Abschluss wieder inaktiv.
+Im Fehlerfall zuerst das Journal prüfen und den Timer erst nach erfolgreichem Probelauf aktivieren.
+
+== Timer aktivieren und prüfen
+
+[source,bash]
+----
+sudo systemctl enable --now leihliste-backup.timer
+sudo systemctl list-timers --all leihliste-backup.timer --no-pager
+sudo systemctl is-enabled leihliste-backup.timer
+----
+
+Nach dem ersten automatischen Lauf erneut Journal und Ordner prüfen.
+Zum Anhalten der Zeitsteuerung genügt `sudo systemctl disable --now leihliste-backup.timer`.
+Die gespeicherten Sicherungen bleiben erhalten.
+
+== Wiederherstellbarkeit
+
+Die Prüfsummen decken spätere Dateiveränderungen auf. Für einen vollständigen Test die Sicherung in eine leere, isolierte Testdatenbank importieren und die Inhalte mit dem erwarteten Stand vergleichen.
+Das Medienarchiv in einen frischen Testordner entpacken und ein bekanntes Testbild öffnen.
+Ein leerer Medienordner ist vor dem ersten Upload normal.
+Das Sicherungsskript führt keinen Import und keine Änderungen an der laufenden Datenbank durch.
+
+MariaDB erstellt bei InnoDB einen konsistenten Datenbankexport. Die Medien werden anschließend separat gelesen.
+Für einen gemeinsamen Stand während der Sicherung keine Bilder ändern und keine Migrationen oder Deployments durchführen.

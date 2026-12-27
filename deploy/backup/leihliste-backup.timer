@@ -1,0 +1,11 @@
+[Unit]
+Description=Leihliste - tägliches Demo-Backup um 03:15 Uhr deutscher Zeit
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 Europe/Berlin
+Persistent=true
+AccuracySec=1min
+Unit=leihliste-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,22 @@
+[Unit]
+Description=Leihliste - Datenbank und Medien der Demo sichern
+Wants=docker.service
+After=docker.service
+StartLimitIntervalSec=30min
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=seproject
+Group=seproject
+SupplementaryGroups=docker
+UMask=0077
+ExecStart=/bin/bash /usr/local/sbin/leihliste-backup.sh
+TimeoutStartSec=12min
+Restart=on-failure
+RestartSec=60s
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/leihliste/backups
+NoNewPrivileges=yes

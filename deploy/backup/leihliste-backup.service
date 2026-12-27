@@ -11,6 +11,9 @@ User=seproject
 Group=seproject
 SupplementaryGroups=docker
 UMask=0077
+RuntimeDirectory=leihliste-backup
+RuntimeDirectoryMode=0700
+Environment=DOCKER_CONFIG=/run/leihliste-backup
 ExecStart=/bin/bash /usr/local/sbin/leihliste-backup.sh
 TimeoutStartSec=12min
 Restart=on-failure

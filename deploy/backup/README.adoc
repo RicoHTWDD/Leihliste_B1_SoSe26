@@ -16,7 +16,7 @@ Anschließend entfernt es abgeschlossene automatische Sicherungen, deren UTC-Zei
 Den Unterordner ausschließlich vom Skript verwalten lassen.
 
 IMPORTANT: Die Datei `demo.env` enthält die Zugangsdaten im Klartext. Das Verzeichnis und alle Archive vertraulich behandeln. Keine Sicherungsdateien in Git, öffentliche Freigaben oder Chats kopieren.
-Alle Kopien liegen auf derselben VM. Bei Verlust der VM hilft eine zusätzliche verschlüsselte Kopie auf einem getrennten, zugelassenen Speicher.
+Alle Kopien liegen auf derselben VM.
 
 == Voraussetzungen und Installation
 

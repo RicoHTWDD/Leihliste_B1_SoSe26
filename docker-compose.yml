@@ -42,6 +42,7 @@ services:
       DB_PASSWORD: leihliste_pass
       DB_HOST: datenbank
       DB_PORT: 3306
+      INVENTAR_DEMO_ORGANISATION_SEED_KEY: ${INVENTAR_DEMO_ORGANISATION_SEED_KEY:-}
     # Damit Änderungen direkt in Container synchronisiert werden und dieser nicht immer manuell neu gebaut werden muss
     volumes:
       - ./src/backend/datenbank:/app
@@ -63,6 +64,7 @@ services:
       - backend
     environment:
       API_PROXY_TARGET: http://backend:8000
+      VITE_INVENTAR_DEMO: ${VITE_INVENTAR_DEMO:-false}
       VITE_INVENTAR_STANDORTE_URL: /api/inventory/standorte/
     volumes:
       - ./src/frontend:/app

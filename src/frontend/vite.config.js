@@ -12,7 +12,7 @@ export default defineConfig({
     // In Docker: http://backend:8000 (gesetzt in docker-compose.yml)
     // Lokal ohne Docker: http://localhost:8000
     proxy: {
-      '/api': backend,
+      '/api': { target: backend, changeOrigin: false },
       '/media/': backend,
     },
   },

@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  {% if geaendert %}
+    <p class="errornote">Die Vorschau hat sich geändert. Bitte erneut prüfen und bestätigen.</p>
+  {% endif %}
+
+  <h2>Diese Einträge werden archiviert</h2>
+  <ul>
+    {% for name in archivieren %}<li>{{ name }}</li>{% empty %}<li>Keine</li>{% endfor %}
+  </ul>
+
+  <h2>Diese Einträge werden endgültig gelöscht</h2>
+  {% if loeschen %}
+    <p class="errornote">Achtung: Die endgültige Löschung kann nicht rückgängig gemacht werden.</p>
+  {% endif %}
+  <ul>
+    {% for name in loeschen %}<li>{{ name }}</li>{% empty %}<li>Keine</li>{% endfor %}
+  </ul>
+
+  <form method="post">
+    {% csrf_token %}
+    {% for eintrag in eintraege %}
+      <input type="hidden" name="_selected_action" value="{{ eintrag.pk }}">
+    {% endfor %}
+    <input type="hidden" name="action" value="loeschen_oder_archivieren">
+    <input type="hidden" name="vorschau" value="{{ vorschau }}">
+    <button type="submit" name="bestaetigen" value="1" class="button">Bestätigen</button>
+    <a href="{{ request.get_full_path }}" class="button">Abbrechen</a>
+  </form>
+{% endblock %}

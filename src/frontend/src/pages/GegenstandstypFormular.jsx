@@ -224,7 +224,10 @@ export default function GegenstandstypFormular({ initialData = null, capabilitie
         <TextField select {...textProps('kategorie', 'Kategorie')} disabled={sendet || laedt}>
           <MenuItem value=""><em>Bitte auswählen</em></MenuItem>
           {kategorieFehlt && <MenuItem value={String(alteKategorie)}>Kategorie #{alteKategorie}</MenuItem>}
-          {kategorien.map(({ id, name }) => <MenuItem key={id} value={String(id)}>{name}</MenuItem>)}
+          {kategorien.filter(({ id, is_archiviert }) => !is_archiviert || String(id) === werte.kategorie)
+            .map(({ id, name, is_archiviert }) => (
+              <MenuItem key={id} value={String(id)} disabled={is_archiviert}>{name}</MenuItem>
+            ))}
         </TextField>
         <TextField {...textProps('maximale_ausleihzeit', 'Maximale Ausleihzeit (Tage)')}
           type="number" slotProps={{ htmlInput: { min: 1, step: 1 } }} />

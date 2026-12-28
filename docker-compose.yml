@@ -42,6 +42,14 @@ services:
       DB_PASSWORD: leihliste_pass
       DB_HOST: datenbank
       DB_PORT: 3306
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
+      VERIFIZIERUNGS_URL: ${VERIFIZIERUNGS_URL:-http://localhost:5173/verifizierung}
+      VERIFIZIERUNGS_TOKEN_LAUFZEIT_STUNDEN: ${VERIFIZIERUNGS_TOKEN_LAUFZEIT_STUNDEN:-24}
     # Damit Änderungen direkt in Container synchronisiert werden und dieser nicht immer manuell neu gebaut werden muss
     volumes:
       - ./src/backend/datenbank:/app

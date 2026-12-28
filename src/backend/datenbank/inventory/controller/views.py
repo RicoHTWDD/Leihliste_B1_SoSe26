@@ -20,6 +20,7 @@ from inventory.controller.serializers import (
     StandortSerializer,
 )
 from inventory.service import exemplare, typen
+from users.controller.permissions import IsAktivFuerSchreibzugriffe
 
 
 class StandortViewSet(viewsets.ReadOnlyModelViewSet):
@@ -62,6 +63,7 @@ class GegenstandsexemplarDetailViewSet(viewsets.ReadOnlyModelViewSet):
     """
 
     serializer_class = GegenstandsexemplarDetailSerializer
+    permission_classes = [IsAktivFuerSchreibzugriffe]
 
     def get_queryset(self):
         return exemplare.alle_lesen()
@@ -123,6 +125,7 @@ class GegenstandstypViewSet(viewsets.ReadOnlyModelViewSet):
     """
 
     serializer_class = GegenstandstypSerializer
+    permission_classes = [IsAktivFuerSchreibzugriffe]
 
     def get_serializer_class(self):
         if self.action == "retrieve":

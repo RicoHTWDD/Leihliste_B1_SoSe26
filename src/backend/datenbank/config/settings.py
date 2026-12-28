@@ -14,6 +14,7 @@ from pathlib import Path
 import os 
 import pymysql
 pymysql.install_as_MySQLdb()
+from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -127,6 +128,27 @@ TIME_ZONE = 'UTC'
 USE_I18N = True
 
 USE_TZ = True
+
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = os.environ.get('SMTP_HOST', '')
+EMAIL_PORT = int(os.environ.get('SMTP_PORT', '587'))
+EMAIL_USE_TLS = os.environ.get('SMTP_USE_TLS', 'true').lower() == 'true'
+EMAIL_USE_SSL = False
+EMAIL_HOST_USER = os.environ.get('SMTP_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('SMTP_PASSWORD', '')
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DEFAULT_FROM_EMAIL',
+    EMAIL_HOST_USER,
+)
+
+VERIFIZIERUNGS_URL = os.environ.get(
+    'VERIFIZIERUNGS_URL',
+    'http://localhost:5173/verifizierung',
+)
+VERIFIZIERUNGS_TOKEN_LAUFZEIT = timedelta(
+    hours=int(os.environ.get('VERIFIZIERUNGS_TOKEN_LAUFZEIT_STUNDEN', '24'))
+)
 
 
 # Static files (CSS, JavaScript, Images)

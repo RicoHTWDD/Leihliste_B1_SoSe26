@@ -5,7 +5,8 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from .models import Ausleihanfrage, Anfragestatus
 from .serializers import AusleihanfrageSerializer, AnfrageStatusOverviewSerializer
-
+from rest_framework.permissions import IsAuthenticated
+from users.controller.permissions import IsAktiverNutzer
 
 class AusleihanfrageViewSet(viewsets.ModelViewSet):
     """
@@ -33,6 +34,7 @@ class AusleihanfrageViewSet(viewsets.ModelViewSet):
     filterset_fields = ['anfragestatus', 'organisation', 'nutzer', 'gegenstand']
     search_fields = ['nutzer__vollstaendiger_name', 'nutzer__email', 'gegenstand__name']
     ordering_fields = ['erstellt_am', 'startdatum', 'enddatum']
+    permission_classes = [IsAuthenticated, IsAktiverNutzer]
 
     # Sicherstellung dass der Nutzer seine eigene Ausleihanfrage sieht, nicht die eines anderen
     def get_queryset(self):

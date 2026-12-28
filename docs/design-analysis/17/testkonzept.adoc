@@ -1,0 +1,455 @@
+= Testkonzept: Issue 17 – Passwort zurücksetzen
+
+== Teststrategie
+
+Die Passwortzurücksetzung ist ein sicherheitskritischer Ablauf.
+Darum prüfen wir insbesondere die Serverlogik für Token, E-Mail und Passwortänderung.
+
+Unit-Tests sichern die einzelnen Regeln ab.
+Integrationstests prüfen den vollständigen Ablauf über API, Datenbank und E-Mail-Backend.
+Die sichtbaren Formularfunktionen prüfen wir manuell im Browser.
+
+Die Implementierung von #17 besteht noch nicht.
+Die Tests werden daher vor der Umsetzung als falsche Tests angelegt und müssen nach der Implementierung grün werden.
+
+== Produktrisiken und Testschwerpunkte
+
+[cols="3,2,1,1,1,4",options="header"]
+|===
+|Produktrisiko |Betroffen |Wahrscheinlichkeit |Auswirkung |Risikostufe |Begründung und Annahmen
+
+|*Offenlegung bestehender Konten*
+Durch unterschiedliche Antworten für bekannte und unbekannte E-Mail-Adressen können Angreifer Konten ermitteln.
+|#17: AK 4 bis 6
+|mittel
+|hoch
+|hoch
+|Die neutrale Antwort muss unabhängig davon erfolgen, ob ein Konto zur E-Mail-Adresse existiert. Annahme: Die Anwendung darf keine Kontenexistenz durch HTTP-Status, Nachricht oder Bearbeitungszeit offenlegen.
+
+|*Unzulässige oder missbrauchte Reset-Tokens*
+Ein fremder, abgelaufener oder bereits verwendeter Token könnte das Passwort eines anderen Kontos ändern.
+|#17: AK 7 bis 10
+|mittel
+|hoch
+|hoch
+|Token müssen kryptografisch zufällig, eindeutig, einem Konto zugeordnet und nur für den Reset-Zweck gültig sein.
+
+|*Passwortänderung ohne wirksame Sicherung*
+Das neue Passwort wird gesetzt, obwohl Eingaben widersprüchlich sind oder die Passwortregeln nicht eingehalten werden.
+|#17: AK 11 bis 16
+|mittel
+|hoch
+|hoch
+|Passwortgleichheit und Passwortregeln müssen vor der Speicherung geprüft werden. Beim Erfolg müssen Passwort-Hash und Tokenverbrauch gemeinsam gespeichert werden.
+
+|*Mehrfach verwendbarer Reset-Link*
+Nach der erfolgreichen Verwendung bleibt derselbe Link gültig.
+|#17: AK 9 und 14
+|mittel
+|hoch
+|hoch
+|Der Token muss bei einem erfolgreichen Reset atomar als verbraucht gespeichert werden.
+
+|*Störungen der Formularbedienung*
+Ungültige Eingaben führen zu unverständlichen oder fehlenden Hinweisen.
+|#17: AK 1 bis 3, 13 und 15
+|niedrig
+|mittel
+|mittel
+|Die Oberfläche soll Eingabe- und Erfolgsmeldungen verständlich darstellen. Die technische Prüfung findet weiterhin im Backend statt.
+|===
+
+=== Risiko – Offenlegung bestehender Konten
+
+Testbedingung::
+Für eine bestehende und eine nicht bestehende E-Mail-Adresse wird die Reset-Anfrage ausgeführt.
+Beide Fälle müssen dieselbe neutrale öffentliche Antwort liefern.
+
+Teststufe::
+Integrationstest über API und Datenbank.
+Ein Unit-Test prüft zusätzlich die Verzweigung zwischen gefundenem und nicht gefundenem Konto.
+
+Nachweis::
+Für Sprint-Review-Daten mit Nina und einer unbekannten Adresse erwarten wir identischen HTTP-Status und identischen Nachrichtentext.
+Bei Nina wird eine E-Mail angelegt.
+Bei der unbekannten Adresse wird keine E-Mail versendet.
+
+=== Risiko – Unzulässige oder missbrauchte Reset-Tokens
+
+Testbedingung::
+Der Endpunkt wird mit einem unbekannten, abgelaufenen, bereits verwendeten, zweckfremden und gültigen Token aufgerufen.
+
+Teststufe::
+Unit-Test für Tokenprüfung und Ablaufdatum.
+Integrationstest für Datenbankauswahl, E-Mail-Backend und Passwortänderung.
+
+Nachweis::
+Ungültige Tokens ändern keinen Passwort-Hash.
+Ein gültiger Token ändert ausschließlich das Passwort seines zugehörigen Kontos.
+Der Nutzer erhält bei ungültigen oder abgelaufenen Links eine verständliche Fehlermeldung.
+
+=== Risiko – Passwortänderung ohne wirksame Sicherung
+
+Testbedingung::
+Unterschiedliche, identische und gemäß den Django-Passwortregeln unzulässige Passwortangaben werden geprüft.
+
+Teststufe::
+Unit-Test für Passwortgleichheit und Passwortvalidierung.
+Integrationstest für die vollständige Speicherung des neuen Passwort-Hashes.
+
+Nachweis::
+Bei nicht übereinstimmenden oder ungültigen Eingaben bleibt der alte Passwort-Hash unverändert.
+Bei erfolgreicher Änderung ist nur das neue Passwort gültig.
+Der Hash darf niemals einen Klartext enthalten.
+
+=== Risiko – Mehrfach verwendbarer Reset-Link
+
+Testbedingung::
+Ein gültiger Reset-Link wird zweimal verwendet.
+
+Teststufe::
+Integrationstest mit echter Testdatenbank und zwei aufeinanderfolgenden API-Aufrufen.
+
+Nachweis::
+Beim ersten Aufruf wird das Passwort geändert.
+Beim zweiten Aufruf wird derselbe Link abgelehnt.
+Das Passwort bleibt bei der zweiten Anfrage unverändert.
+
+=== Risiko – Störungen der Formularbedienung
+
+Testbedingung::
+Login-Seite, Anforderungsformular und Reset-Seite werden mit gültigen und ungültigen Eingaben aufgerufen.
+
+Teststufe::
+Manueller Browser-Test.
+Optionaler späterer End-to-End-Test mit Playwright.
+
+Nachweis::
+Alle Pflichtfelder und Fehlermeldungen sind sichtbar.
+Der Reset-Ablauf führt nach Erfolg zur erwarteten Bestätigung und bietet die Anmeldung mit dem neuen Passwort an.
+
+== Testarten
+
+=== Unit-Tests
+
+Unit-Tests prüfen einzelne Klassen oder Funktionen isoliert voneinander.
+
+[cols="1,3",options="header"]
+|===
+|Aspekt |Beschreibung
+
+|Ziel
+|Sicherstellen, dass Token- und Passwortregeln für alle relevanten Zustände korrekt arbeiten.
+
+|Umfang
+|PasswortResetService und PasswortResetSerializer:
+E-Mail-Pflichtfeld,
+E-Mail-Format,
+Kontoidentifikation,
+Token-Typ,
+Ablaufzeit,
+Verwendung,
+Passwortgleichheit,
+Django-Passwortvalidierung.
+
+|Werkzeug
+|Django-Testrunner mit `unittest` oder pytest gemäß ADR-006.
+
+|Mocking
+|`unittest.mock` für Nutzerrepository, AuthToken-Persistenz und E-Mail-Versand.
+
+|Abdeckungsziel
+|Jede Reset-Regel mindestens einmal und alle definierten Grenzfälle abdecken.
+
+|Ausführung
+|Lokal vor jedem Pull Request.
+|===
+
+=== Integrationstests
+
+Integrationstests prüfen das Zusammenspiel von API, Service, Datenbank und E-Mail-Backend.
+
+[cols="1,3",options="header"]
+|===
+|Aspekt |Beschreibung
+
+|Ziel
+|Sicherstellen, dass der gesamte Reset-Ablauf Daten korrekt speichert und keine Kontoinformationen offenlegt.
+
+|Umfang
+|POST `/api/users/passwort-reset-anfragen/` und
+POST `/api/users/passwort-zuruecksetzen/`.
+
+|Werkzeug
+|Django-Testrunner, Django REST Framework `APIClient` und lokales E-Mail-Backend.
+
+|Testdaten
+|Eigene Testdatenbank mit mindestens einem bestehenden Nutzer und einem unbekannten E-Mail-Wert.
+Definierte Testtoken für gültige, abgelaufene, verbrauchte und zweckfremde Zustände.
+
+|Ausführung
+|Lokal vor jedem Pull Request und vor dem Sprint Review.
+|===
+
+=== Optional: End-to-End-Tests
+
+End-to-End-Tests werden in Sprint 5 nicht eingerichtet.
+Playwright ist laut ADR-006 vorgesehen, aber noch nicht als Testwerkzeug eingerichtet.
+
+Der kritische Ablauf wird deshalb manuell geprüft:
+Login-Seite öffnen,
+„Passwort vergessen“ anklicken,
+E-Mail eingeben,
+Reset-Link öffnen,
+neue Passwörter eingeben,
+Ergebnis prüfen,
+erneut auf derselben Seite testen,
+mit dem neuen Passwort anmelden.
+
+=== Manuelle Tests
+
+[cols="1,3",options="header"]
+|===
+|Aspekt |Beschreibung
+
+|Ziel
+|Sichtbarkeit, Verständlichkeit und Bedienbarkeit der Reset-Oberfläche prüfen.
+
+|Umfang
+|Alle Formularanzeigen, Pflichtfelder, neutrale Rückmeldung, Tokenfehler, Passwortfehler und Erfolgsmeldung.
+
+|Vorgehen
+|Am laufenden Docker-System mit definierten Testkonten.
+
+|Dokumentation
+|Ergebnis als Kommentar im Issue zu #17.
+|===
+
+== Konkrete Testfälle
+
+=== Formular und Reset-Anforderung
+
+[cols="1,3,3",options="header"]
+|===
+|ID |Eingabe/Ablauf |Erwartetes Ergebnis
+
+|T17-01
+|Login-Seite wird geöffnet.
+|Ein sichtbarer und klickbarer Link „Passwort vergessen“ ist vorhanden.
+
+|T17-02
+|Auf „Passwort vergessen“ wird geklickt.
+|Ein Formular zur Eingabe der E-Mail-Adresse wird angezeigt.
+
+|T17-03
+|Reset-Anforderung wird ohne E-Mail abgeschickt.
+|Die E-Mail ist als Pflichtfeld abgelehnt.
+
+|T17-04
+|Eine syntaktisch ungültige E-Mail wird abgeschickt.
+|Es erscheint ein verständlicher E-Mail-Formatfehler.
+
+|T17-05
+|Eine bekannte E-Mail wird abgeschickt.
+|Eine neutrale Bestätigung wird angezeigt und eine Reset-E-Mail versendet.
+
+|T17-06
+|Eine unbekannte E-Mail wird abgeschickt.
+|Dieselbe neutrale Bestätigung wie bei einer bekannten E-Mail wird angezeigt.
+Es wird keine Reset-E-Mail versendet.
+
+|T17-07
+|Die Reset-Anforderung wird für dieselbe bekannte E-Mail mehrfach ausgeführt.
+|Jede Anfrage kann einen neuen Token erzeugen.
+Vorherige Links müssen nach dem festgelegten Ein-/Mehrfachtoken-Konzept behandelt werden.
+|===
+
+NOTE: Es ist festzulegen, ob eine neue Anfrage einen älteren gültigen Token automatisch ungültig macht.
+Ein sicherer Entwurf sollte vorherige Reset-Tokens desselben Kontos invalidieren.
+
+=== Reset-Link und Passwortänderung
+
+[cols="1,3,3",options="header"]
+|===
+|ID |Eingabe/Ablauf |Erwartetes Ergebnis
+
+|T17-08
+|Ein gültiger, eindeutig einem Konto zugeordneter Reset-Link wird geöffnet.
+|Neues Passwort und Passwortbestätigung werden abgefragt.
+
+|T17-09
+|Die beiden Passwortfelder stimmen nicht überein.
+|Die Änderung wird abgelehnt und eine verständliche Fehlermeldung angezeigt.
+
+|T17-10
+|Das Passwort entspricht nicht den Django-Passwortregeln.
+|Die Änderung wird abgelehnt und die entsprechende Feldmeldung angezeigt.
+
+|T17-11
+|Ein gültiges neues Passwort wird zweimal identisch eingegeben.
+|Der Passwort-Hash wird aktualisiert und der Reset-Token verbraucht.
+
+|T17-12
+|Der gerade verwendete Link wird erneut aufgerufen.
+|Die Änderung wird abgelehnt.
+Der alte und der neue Passwort-Hash sind identisch.
+
+|T17-13
+|Ein abgelaufener Reset-Link wird verwendet.
+|Der Link wird abgelehnt.
+Eine erneute Anfrage wird angeboten.
+
+|T17-14
+|Ein unbekannter Reset-Link wird verwendet.
+|Der Link wird abgelehnt.
+Keine Kontodaten werden zurückgegeben.
+
+|T17-15
+|Nach erfolgreicher Änderung wird der alte Passwortwert zum Login verwendet.
+|Der Login mit dem alten Passwort wird abgelehnt.
+
+|T17-16
+|Nach erfolgreicher Änderung wird das neue Passwort zum Login verwendet.
+|Der Login ist erfolgreich.
+
+|T17-17
+|Eine erfolgreiche Änderung wird ausgeführt.
+|Eine Bestätigung wird angezeigt und ein Link zur Anmeldung angeboten.
+|===
+
+== Nicht getestet
+
+[cols="2,3",options="header"]
+|===
+|Bereich |Begründung
+
+|Zustellbarkeit und Verfügbarkeit eines externen SMTP-Dienstes
+|Die Anwendung prüft den Versandaufruf. Zustellungsprobleme außerhalb des Systems werden nicht simuliert.
+
+|Interne Implementierung kryptografischer Bibliotheken
+|Geprüft wird die korrekte Nutzung, nicht die Kryptografie der Django- oder Python-Bibliotheken.
+
+|Brute-Force- und Lasttests
+|Der Umfang und die verfügbare Testumgebung reichen dafür nicht aus.
+
+|Mehrfach-Anfragen auf parallelen HTTP-Verbindungen
+|Nicht Teil der vorgesehenen Teststufe.
+Die Nebenläufigkeit benötigt eine gesonderte Analyse.
+
+|Datenschutz nach einer realen E-Mail-Auslieferung
+|Es werden keine echten personenbezogenen Daten oder externen E-Mail-Adressen verwendet.
+|===
+
+== Werkzeuge & Frameworks
+
+[cols="1,2,2",options="header"]
+|===
+|Werkzeug |Zweck |Dokumentation
+
+|Django-Testrunner mit `unittest`
+|Unit- und Integrationstests im Backend
+|https://docs.djangoproject.com/en/6.0/topics/testing/
+
+|Django REST Framework `APIClient`
+|API-Aufrufe in Integrationstests
+|https://www.django-rest-framework.org/api-guide/testing/
+
+|`unittest.mock`
+|Mocking von Service-Abhängigkeiten und E-Mail-Versand
+|https://docs.python.org/3/library/unittest.mock.html
+
+|Django `locmem` E-Mail-Backend
+|E-Mail-Aufrufe ohne externen SMTP-Dienst prüfen
+|https://docs.djangoproject.com/en/6.0/topics/email/
+
+|coverage.py
+|Messung der Testabdeckung
+|https://coverage.readthedocs.io/
+
+|Playwright
+|Geplanter späterer E2E-Test
+|https://playwright.dev/
+|===
+
+NOTE: Playwright und pytest sind laut ADR-006 vorgesehen, aber noch nicht eingerichtet.
+Bis zur Einrichtung verwendet das Projekt den Django-Testrunner mit `unittest`.
+
+== Testabdeckung
+
+[cols="1,1,2",options="header"]
+|===
+|Schicht |Zielwert |Bemerkung
+
+|Service und Domäne
+|≥ 90 % Vorschlag
+|Alle Geschäftsregeln für Reset-Anfrage, Tokenprüfung und Passwortänderung müssen abgedeckt sein.
+
+|Controller / API
+|≥ 90 % Vorschlag
+|Beide vorgeschlagenen Endpunkte werden mit Erfolgs- und Fehlerfällen geprüft.
+
+|Persistenz
+|kein eigener Zielwert
+|Tokenzustand und Passwort-Hash werden über Integrationstests geprüft.
+
+|Frontend
+|kein automatischer Zielwert
+|Die Formularbedienung wird manuell getestet, bis Playwright eingerichtet ist.
+|===
+
+== Integration in den Entwicklungsprozess
+
+=== Lokale Entwicklung
+
+[source,bash]
+----
+# Alle Backend-Tests ausführen
+docker compose exec backend python manage.py test users
+
+# Alle Django-Tests ausführen
+docker compose exec backend python manage.py test
+
+# Testabdeckung messen
+docker compose exec backend coverage run --source=. manage.py test users
+docker compose exec backend coverage report
+----
+
+=== CI-Pipeline
+
+Eine CI-Pipeline ist noch nicht eingerichtet.
+Tests für #17 werden vor dem Merge eines Pull Requests lokal ausgeführt.
+Nach Einrichtung der GitHub-Actions-Pipeline sollen Unit- und Integrationstests bei jedem Push und Pull Request laufen.
+
+=== Definition of Done
+
+Für #17 gelten folgende Testkriterien:
+
+* [ ] Alle Akzeptanzkriterien 1 bis 16 sind durch einen konkreten Testfall abgedeckt.
+* [ ] Unit-Tests für Reset-Service und Serializer sind geschrieben.
+* [ ] Integrationstests für Antrag, Tokenprüfung und Passwortänderung sind grün.
+* [ ] Bekannte und unbekannte E-Mail-Adressen erhalten dieselbe neutrale Antwort.
+* [ ] Ungültige, abgelaufene und verwendete Links ändern kein Passwort.
+* [ ] Das alte Passwort funktioniert nach einem erfolgreichen Reset nicht mehr.
+* [ ] Der E-Mail-Text enthält keine personenbezogenen Daten außer den für die Zustellung notwendigen Angaben.
+* [ ] Manuelle Browserprüfungen wurden dokumentiert.
+* [ ] Keine bekannten sicherheitskritischen Fehler sind offen.
+
+== Fehlerbehandlung & Bugtracking
+
+[cols="1,3",options="header"]
+|===
+|Aspekt |Beschreibung
+
+|Wo werden Bugs erfasst?
+|Als GitHub Issue mit der Vorlage „Bug Report“ und dem Label `bug`.
+
+|Priorisierung
+|Sicherheitskritische Fehler, die Fremde E-Mail-Adressen oder fremde Konten betreffen, werden mindestens als „Hoch“ eingestuft.
+Der Product Owner entscheidet über die Sprint-Priorität.
+
+|Reproduzierbarkeit
+|Bug-Reports enthalten reproduzierbare Schritte, erwartetes und tatsächliches Verhalten sowie Branch und Commit.
+Persönliche Daten und echte Reset-Tokens dürfen nicht in den Belegen stehen.
+|===
+
+_Dieses Testkonzept wird bei Bedarf aktualisiert — insbesondere wenn die genaue Gültigkeitsdauer des Reset-Tokens, die Password-Policy oder das neue Anfrageverhalten festgelegt werden._
